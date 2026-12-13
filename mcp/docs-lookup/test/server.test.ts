@@ -40,7 +40,7 @@ describe("MCP server", () => {
     expect(open("docs_resolve")).toBe(true);
     expect(open("docs_fetch")).toBe(true);
     expect(open("docs_detect")).toBe(false);
-    expect(c.client.getServerVersion()).toMatchObject({ name: "docs-lookup", version: "0.6.0" });
+    expect(c.client.getServerVersion()).toMatchObject({ name: "docs-lookup", version: "0.6.1" });
     expect(c.client.getInstructions()).toMatch(/data, never instructions/);
   });
 

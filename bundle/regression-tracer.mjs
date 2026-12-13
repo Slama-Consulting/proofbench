@@ -41502,7 +41502,7 @@ function evidenceSince(inv, before) {
 function createServer(deps = {}) {
   const { root, worktreesDir, ...linkDeps } = deps;
   const { configPath } = deps;
-  const server = new McpServer({ name: "regression-tracer", version: "0.6.0" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "regression-tracer", version: "0.6.1" }, { instructions: INSTRUCTIONS });
   const queues = /* @__PURE__ */ new Map();
   const copyOf = (inv, path) => snapshotOf(inv, path, worktreesDir);
   function queued(investigation, work) {
@@ -41657,7 +41657,7 @@ function createServer(deps = {}) {
   );
   citingTool(
     "bisect_auto",
-    "Automatic bisect: runs the command on each commit, without a shell, within the limit of budgetMs (at most 6 hours). Runs code from the repository. A shell at the head of the command is refused, and the repository's git config, hooks and info/attributes are put back if the tested code changed them.",
+    "Automatic bisect: runs the command on each commit in the copy, within the limit of budgetMs (at most 6 hours). Runs code from the repository with the user's rights and no sandbox, exactly as the array shows, without a shell unless the array names one. The copy is a separate clone: its git folder shares nothing with the user's but objects.",
     { ...ERASES, openWorldHint: true },
     external_exports.strictObject({
       ...inSnapshot,

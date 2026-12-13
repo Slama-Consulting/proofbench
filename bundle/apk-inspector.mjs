@@ -39624,7 +39624,7 @@ var JADX_INSTRUCTIONS = " apk_decompile is enabled (APK_INSPECTOR_JADX): it runs
 var DECOMPILE = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 function createServer(env = process.env) {
   const jadxSetting = env["APK_INSPECTOR_JADX"]?.trim();
-  const server = new McpServer({ name: "apk-inspector", version: "0.6.0" }, { instructions: INSTRUCTIONS + (jadxSetting ? JADX_INSTRUCTIONS : "") });
+  const server = new McpServer({ name: "apk-inspector", version: "0.6.1" }, { instructions: INSTRUCTIONS + (jadxSetting ? JADX_INSTRUCTIONS : "") });
   function toResult(text, isError) {
     return { content: [{ type: "text", text }], _meta: { untrusted: true }, ...isError ? { isError: true } : {} };
   }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1 - 2026-12-14
+
+- `regression-tracer`: the `bisect_auto` description, which the agent reads to choose and call the tool, still described 0.5.x: it said that a shell at the head of the command is refused and that the repository's git config, hooks and `info/attributes` are put back. Since 0.6.0 no program is refused by name and the code runs in a separate clone, with the user's rights and no sandbox; the description now says so. A test checks it.
+- `regression-tracer`: its `package-lock.json` listed Playwright as a dependency; it is an optional one, as `package.json` says.
+
 ## 0.6.0 - 2026-12-14
 
 Three versions in a row, an independent review bypassed the previous fixes: each one added a list of refusals, and a list of refusals always has a gap. This version changes the method where it could. Seven further independent reviews of its own drafts found more holes; they are fixed here too. `describe --dirty`, `blame` on the work tree and `hash-object` on a file now go through the emptied filters too, and the shield finds a repository through a `.git` link as git does.
