@@ -62,7 +62,7 @@ Full guide, with a worked example and the limits: **[docs/apk-analysis.md](docs/
 - **`regression-tracer`** (MCP, 18 tools): version lookup, code location from logs, line origin, change classification, assisted or automatic bisect, merge request and Jira lookup, per-branch fix check, verdict.
 - **`workflow-gate`** (MCP, 8 tools): runs your test, lint and build commands, snapshots the repo state, scans secrets and the Android manifest, probes staging, and closes with a score from 0 to 10 backed by recorded proof.
 - **`apk-inspector`** (MCP, 14 tools, plus an optional jadx bridge): static, read-only Android APK analysis: decoded manifest, exported components, permissions, signing certificates, network security config, backup rules and other binary XML, release-readiness check, DEX strings and classes, a built-in Dalvik bytecode reader (methods, calls, cross-references, caller-validation checks on the entry points of exported components), secret-shaped strings, a bounded peek at any entry. Never executes the APK.
-- **`ticket-reader`** (MCP, 2 tools): reads Jira, GitHub, GitLab and Linear tickets with your own tokens and returns them normalised. It has no tool that writes to a tracker.
+- **`ticket-reader`** (MCP, 2 tools): reads Jira (through your own browser login, no token), GitHub, GitLab and Linear (with your own tokens) tickets and returns them normalised. It has no tool that writes to a tracker.
 - **`docs-lookup`** (MCP, 4 tools): finds the libraries, plugins and tools your project really uses, with exact versions (npm, Gradle and Android, Maven, Python, Go, Rust), and fetches their official documentation for that version, so the agent never codes from stale memory. A built-in alternative to cloud documentation services.
 
 A 10/10 means the listed commands ran and the listed numbers held. It does not prove the tests test the right thing, and the report says so.
@@ -84,6 +84,8 @@ You need **Node 20+**. The MCP servers ship pre-built in `bundle/`: nothing to c
 
 The plugin registers the five MCP servers and a `SessionStart` hook that loads the router, so your first sentence already routes to the right skill.
 
+When you enable the plugin, Claude Code asks for its optional settings: your Jira URL, your GitLab host, your GitLab, GitHub and Linear tokens, and the path of your jadx program. Every answer can stay empty. Tokens are masked and kept out of your settings file, in the macOS Keychain or, on Linux and Windows, in `~/.claude/.credentials.json` (a plain file in your home folder: keep it private); the other values go in your own Claude Code settings: nothing is ever written into a repository, and no Jira URL is built into the plugin. The non-secret ones can be changed later in `/config` (Claude Code 2.1.269 or later). An empty answer sets that variable empty for the servers, so enter your own value when asked instead of relying on a same-named variable in your shell or in the `env` of your Claude Code settings.
+
 ### Gemini CLI
 
 ```bash
@@ -103,7 +105,9 @@ node scripts/setup.mjs claude                                     # manual Claud
 node scripts/setup.mjs all --dry-run                              # preview everything
 ```
 
-Each command copies the skills where that assistant looks for them, registers the five MCP servers, and adds a short marked block to the assistant's instruction file (`copilot-instructions.md`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` or a Cursor rule) that tells it to load the router first. Existing files are backed up once, JSON is merged without touching your other servers, and `--uninstall` removes exactly what was added.
+Each command first asks, in the terminal, for your Jira URL, your GitLab host and your jadx path (Enter skips each one; pass `--jira-url`, `--gitlab-host` or `--jadx` to answer in advance, `--no-prompt` to never ask). The answers go only into that assistant's own MCP configuration on this machine. The script never asks for a token, which would end up in a clear-text file: export `GITHUB_TOKEN`, `GITLAB_TOKEN` or `LINEAR_API_KEY` in your shell instead. Run the command again to change an answer.
+
+Each command then copies the skills where that assistant looks for them, registers the five MCP servers, and adds a short marked block to the assistant's instruction file (`copilot-instructions.md`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` or a Cursor rule) that tells it to load the router first. Existing files are backed up once, JSON is merged without touching your other servers, and `--uninstall` removes exactly what was added.
 
 | Assistant | Skills go to | MCP config | Always-on routing |
 |---|---|---|---|
@@ -117,11 +121,11 @@ Restart the assistant afterwards.
 
 ### Optional configuration
 
-Everything below is optional and uses environment variables. Nothing is ever read from a repository.
+Everything below is optional. The Claude Code plugin asks for it when you enable it, `scripts/setup.mjs` asks for the non-secret values, and you can always set the environment variables yourself (for the Gemini CLI extension, which cannot ask, this is the way, or run `node scripts/setup.mjs gemini`). Nothing is ever read from a repository, and the values belong to you: use your own Jira URL and your own GitLab host.
 
 | For | Set |
 |---|---|
-| `read-ticket` with Jira (SSO, no token) | `JIRA_BASE_URL`, plus `npm install playwright` and `npx playwright install chromium` once, in `mcp/ticket-reader` (see its README) |
+| `read-ticket` with Jira (browser login, no token) | `JIRA_BASE_URL`, plus `npm install playwright` and `npx playwright install chromium` once, in the folder that contains `bundle/` (the plugin folder, or your clone of this repository). See `mcp/ticket-reader/README.md` |
 | `read-ticket` with GitHub | `GITHUB_TOKEN` (optional for public repositories) |
 | `read-ticket` with GitLab | `GITLAB_TOKEN`, `GITLAB_HOST` (default `gitlab.com`) |
 | `read-ticket` with Linear | `LINEAR_API_KEY` |
@@ -171,7 +175,7 @@ Install [jadx](https://github.com/skylot/jadx) and enable the optional `apk_deco
 On Claude Code: `claude plugin marketplace update proofbench-marketplace`, then `claude plugin update proofbench@proofbench-marketplace`, then restart. The version number is bumped on every release, so the update is detected normally. With `scripts/setup.mjs`, pull the repository and run the same command again.
 
 ### Can my AI coding agent read Jira, GitHub or GitLab tickets?
-Yes, with the `read-ticket` skill and the built-in `ticket-reader` MCP server (Jira, GitHub, GitLab or Linear, using your own tokens). It summarises the ticket, separates what the ticket says from what it deduces, lists what is missing and proposes the next step. It has no tool that writes to a tracker.
+Yes, with the `read-ticket` skill and the built-in `ticket-reader` MCP server (Jira through your own browser login with no token, GitHub, GitLab or Linear with your own tokens). It summarises the ticket, separates what the ticket says from what it deduces, lists what is missing and proposes the next step. It has no tool that writes to a tracker.
 
 ### Do the skills trigger automatically?
 Mostly. A router skill is loaded at session start (a hook on Claude Code, an instruction-file block on the other assistants) and every skill description carries explicit trigger phrases. Triggering remains the model's decision, so it is reliable but not guaranteed: if a skill does not fire, name it once and open an issue.
@@ -201,7 +205,7 @@ Most collections are prompts. Proofbench's differentiator is that the **score is
 - Not yet verified in a live session on every assistant. Skill activation is the model's decision, helped by the router and the always-on block.
 - Install paths follow each vendor's documentation as of November 2026; they move. If one has changed, `scripts/setup.mjs` is the single place to fix.
 - The Cursor and Gemini paths read skills from your checkout, so keep the clone where it is.
-- The Jira browser login (`read-ticket` and `regression-trace`) has only run against a simulated Playwright.
+- The Jira browser login (`read-ticket` and `regression-trace`) has been seen to read one ticket on one real Jira behind SSO. Other Jira setups, and how long a session lasts, are not verified.
 - A secret scan recognises known shapes. It does not prove there are none.
 - The jadx bridge is covered by tests with a fake `jadx` only; try it on your own jadx before relying on it.
 - The bytecode tools do not follow reflection or code loaded at runtime and do not evaluate control flow, so a reachable (or missing) caller check is a lead, not a verdict.

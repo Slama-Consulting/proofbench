@@ -1,5 +1,7 @@
 # Regression tracer — design
 
+> **Historical document (written before 0.4.0).** Jira is now read through a browser login on REST v2: `JIRA_EMAIL`, `JIRA_API_TOKEN`, `JIRA_PAT` and REST v3 no longer exist. See the [changelog](../../../CHANGELOG.md).
+
 Date: 2026-11-02. Status: to be validated by the user.
 
 ## Intent

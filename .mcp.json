@@ -4,7 +4,11 @@
       "command": "node",
       "args": [
         "${CLAUDE_PLUGIN_ROOT}/bundle/regression-tracer.mjs"
-      ]
+      ],
+      "env": {
+        "JIRA_BASE_URL": "${user_config.jira_base_url}",
+        "GITLAB_TOKEN": "${user_config.gitlab_token}"
+      }
     },
     "workflow-gate": {
       "command": "node",
@@ -16,19 +20,32 @@
       "command": "node",
       "args": [
         "${CLAUDE_PLUGIN_ROOT}/bundle/apk-inspector.mjs"
-      ]
+      ],
+      "env": {
+        "APK_INSPECTOR_JADX": "${user_config.apk_inspector_jadx}"
+      }
     },
     "ticket-reader": {
       "command": "node",
       "args": [
         "${CLAUDE_PLUGIN_ROOT}/bundle/ticket-reader.mjs"
-      ]
+      ],
+      "env": {
+        "JIRA_BASE_URL": "${user_config.jira_base_url}",
+        "GITLAB_HOST": "${user_config.gitlab_host}",
+        "GITLAB_TOKEN": "${user_config.gitlab_token}",
+        "GITHUB_TOKEN": "${user_config.github_token}",
+        "LINEAR_API_KEY": "${user_config.linear_api_key}"
+      }
     },
     "docs-lookup": {
       "command": "node",
       "args": [
         "${CLAUDE_PLUGIN_ROOT}/bundle/docs-lookup.mjs"
-      ]
+      ],
+      "env": {
+        "GITHUB_TOKEN": "${user_config.github_token}"
+      }
     }
   }
 }

@@ -1,5 +1,7 @@
 # Regression tracer — implementation plan
 
+> **Historical document (written before 0.4.0).** Jira is now read through a browser login on REST v2: `JIRA_EMAIL`, `JIRA_API_TOKEN`, `JIRA_PAT` and REST v3 no longer exist. See the [changelog](../../../CHANGELOG.md).
+
 > **For agentic workers:** implement this plan task by task, one commit per task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** an MCP server and a skill that carry out the user's regression investigation and return a proven verdict, with MR, Jira ticket and fix status per target.

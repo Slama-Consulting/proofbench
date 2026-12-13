@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Configuration is asked at install time. The Claude Code plugin declares `userConfig` and Claude Code asks, when the plugin is enabled, for the Jira URL, the GitLab host, the GitLab, GitHub and Linear tokens (masked; kept in the macOS Keychain, or in `~/.claude/.credentials.json` on Linux and Windows) and the jadx path. Every answer is optional and none is built into the plugin or stored in a repository. An empty answer sets that variable empty for the servers, so enter your own value when asked instead of relying on a same-named variable in your shell or in the `env` of your Claude Code settings.
+- `scripts/setup.mjs` asks, in a terminal, for the Jira URL, the GitLab host and the jadx path, validates them, and writes them only into the target assistant's own MCP configuration. New options `--jira-url`, `--gitlab-host`, `--jadx` and `--no-prompt`. It never asks for a token. A second run of `setup.mjs claude` replaces the servers, so a changed answer is taken into account.
+- `docs-lookup`: an empty `GITHUB_TOKEN` is treated as no token.
+- Docs: `ticket-reader` is no longer described as using tokens for Jira; the Playwright install folder is now the one that contains `bundle/`, not `mcp/<server>`; the Jira browser login is described as seen working once on a real Jira; `regression-trace` no longer mentions a Jira token; the 0.4.0 design notes say they predate the browser login.
+
 ## 0.4.0 - 2026-11-05
 
 - `ticket-reader`: Jira is now read with a browser login (a Chromium window where you log in yourself, SSO and MFA included), on REST v2, like `regression-tracer`. The token modes are removed: `JIRA_EMAIL`, `JIRA_API_TOKEN` and `JIRA_PAT` are no longer read, and `JIRA_BASE_URL` alone configures Jira. New optional `JIRA_LOGIN_TIMEOUT_S`; `playwright` is an optional dependency.

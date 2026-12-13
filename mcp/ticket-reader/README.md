@@ -26,7 +26,7 @@ Every result carries `"untrusted": true` at the root and in `_meta`. A failure i
 
 ## Configuration
 
-Environment variables only. Nothing is ever read from a repository, a ticket or the `ref` text.
+Environment variables only. Nothing is ever read from a repository, a ticket or the `ref` text. The Claude Code plugin fills the Jira URL, the GitLab host and the tokens from the questions it asks when you enable it (tokens go to the macOS Keychain, or to `~/.claude/.credentials.json` on Linux and Windows); `node scripts/setup.mjs` fills the Jira URL and the GitLab host; with the other installs the tokens are inherited from your shell.
 
 | Provider | Variable | Required | Meaning |
 | --- | --- | --- | --- |
@@ -41,7 +41,7 @@ Run `ticket_providers` to see what is configured and what is missing.
 
 ## Jira browser login
 
-Jira has no token mode. It is read with the session of a Chromium window where you log in yourself, SSO and MFA included, on REST v2 (`/rest/api/2`). Set `JIRA_BASE_URL`, then once, by hand, in `mcp/ticket-reader`:
+Jira has no token mode. It is read with the session of a Chromium window where you log in yourself, SSO and MFA included, on REST v2 (`/rest/api/2`). Set `JIRA_BASE_URL` (the Claude Code plugin asks for it when you enable it, `node scripts/setup.mjs` asks for it, and the value is always yours: it is never built in). Then once, by hand, in the folder that contains `bundle/`: the plugin folder for the Claude Code plugin (a new folder per version under `~/.claude/plugins/cache/`, so repeat after an update), or the root of your clone. Run it in `mcp/ticket-reader` only if you start the server from source:
 
 ```bash
 npm install playwright
@@ -55,7 +55,7 @@ Playwright is an optional dependency. If it or Chromium is missing, the read fai
 - **Rejected session.** A 401, or a redirect to the SSO page, drops the session and returns `session missing or expired`; the next read redoes the check.
 - **Profile.** `~/.proofbench/chrome-profile` (shared with `regression-tracer`) holds a live session: keep it private, out of any repository or shared backup. With no session to keep, delete the folder.
 - **Cookies** live only in the memory of the process, are sent only to the host of `JIRA_BASE_URL` over HTTPS with no redirect followed, and are masked in every result and error like a token. Values shorter than 8 characters are not masked.
-- **Not tried on a real Jira.** The flow has only run against a simulated Playwright.
+- **Tried once on a real Jira.** One ticket was read on a Jira behind SSO. Other setups, and how long a saved session lasts, are not verified.
 
 ## Security model
 

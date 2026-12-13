@@ -39152,7 +39152,7 @@ function redactSecrets(text, token) {
 }
 var ecosystem = external_exports.enum(ECOSYSTEMS);
 function createServer(deps = {}) {
-  const token = deps.githubToken ?? process.env.GITHUB_TOKEN ?? void 0;
+  const token = deps.githubToken ?? (process.env.GITHUB_TOKEN?.trim() || void 0);
   const server = new McpServer({ name: "docs-lookup", version: "0.1.0" }, { instructions: INSTRUCTIONS });
   const limiter = new RateLimiter(deps.minIntervalMs ?? 100);
   const cache = new DiskCache({

@@ -42,7 +42,7 @@ Jira is read through the browser login described below, on REST v2: there is no 
 
 ## Jira browser login
 
-For a Jira behind SSO or MFA. Just set `JIRA_BASE_URL`. Once, by hand, in `mcp/regression-tracer`:
+For a Jira behind SSO or MFA. Just set `JIRA_BASE_URL` (the Claude Code plugin asks for it when you enable it and `node scripts/setup.mjs` asks for it; the value is always yours and never built in). Once, by hand, in the folder that contains `bundle/`: the plugin folder for the Claude Code plugin (a new folder per version under `~/.claude/plugins/cache/`, so repeat after an update), or the root of your clone. Run it in `mcp/regression-tracer` only if you start the server from source:
 
 ```bash
 npm install playwright
@@ -63,7 +63,7 @@ Playwright is an optional dependency. If it is missing, or if Chromium is missin
 
 **Cookies.** They only live in the memory of that process, and are masked like tokens. Only those whose domain matches the host of `JIRA_BASE_URL` are sent, to that host, over HTTPS, following no redirect. A cookie set on a parent domain (`.my-company.com`) matches, as in a browser. The others are discarded on reading. Values shorter than 8 characters are not masked: `true` would erase unrelated text.
 
-**Not tried on a real Jira.** The flow has only run with a simulated Playwright. A session cookie with no expiry date may not survive closing the browser: you would then have to log in again for every server.
+**Tried once on a real Jira.** One ticket was read on a Jira behind SSO, through `ticket-reader`, which shares this code. Other setups are not verified. A session cookie with no expiry date may not survive closing the browser: you would then have to log in again for every server.
 
 ## Configuration
 
@@ -123,4 +123,4 @@ All fields are optional. `retracePath` must be a native executable: a `.bat` doe
 - A long `bisect_auto` may exceed the MCP client's call timeout. This timeout has not been measured.
 - **Windows limits paths to 260 characters.** A copy lives under `~/.proofbench/worktrees`, and a deep Android project may exceed the limit: `open_snapshot` or the build then fail. `git config core.longpaths true` in the analysed repository fixes git's side, which also applies to its copies. Gradle and other tools remain subject to their own limit.
 - The path check verifies that a copy is inside the copies folder, not that it belongs to this investigation: a tampered investigation file can still point to another one's copy.
-- GitLab and Jira Cloud only, plus Jira through the browser, not tried on a real Jira. Other platforms fall back to local git.
+- GitLab and Jira Cloud only, plus Jira through the browser, seen working once on a real Jira. Other platforms fall back to local git.

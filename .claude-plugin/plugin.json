@@ -2,13 +2,66 @@
   "name": "proofbench",
   "description": "Skills and MCP servers for AI coding agents: analyse bugs and regressions, fix, build, clean up, secure, reverse-engineer APKs, read tickets. Skills trigger automatically.",
   "version": "0.4.0",
-  "author": { "name": "Slama Consulting", "url": "https://github.com/Slama-Consulting" },
+  "author": {
+    "name": "Slama Consulting",
+    "url": "https://github.com/Slama-Consulting"
+  },
   "homepage": "https://github.com/Slama-Consulting/proofbench",
   "repository": "https://github.com/Slama-Consulting/proofbench",
   "license": "MIT",
   "keywords": [
-    "claude-code", "mcp", "agent-skills", "bug-analysis", "regression", "git-bisect",
-    "apk-reverse-engineering", "security-audit", "code-review", "jira", "developer-tools"
+    "claude-code",
+    "mcp",
+    "agent-skills",
+    "bug-analysis",
+    "regression",
+    "git-bisect",
+    "apk-reverse-engineering",
+    "security-audit",
+    "code-review",
+    "jira",
+    "developer-tools"
   ],
-  "skills": "./skills/"
+  "skills": "./skills/",
+  "userConfig": {
+    "jira_base_url": {
+      "type": "string",
+      "title": "Jira URL (optional)",
+      "description": "HTTPS URL of your own Jira, for example https://jira.example.com. Leave empty to disable Jira lookups. Stored on this machine only, never in a repository.",
+      "default": ""
+    },
+    "gitlab_host": {
+      "type": "string",
+      "title": "GitLab host (optional)",
+      "description": "Bare host name of your GitLab, for example gitlab.example.com. Leave empty for gitlab.com.",
+      "default": ""
+    },
+    "gitlab_token": {
+      "type": "string",
+      "title": "GitLab token (optional)",
+      "description": "Personal access token with the read_api scope, for merge request lookups. Masked, and kept out of settings: in the macOS Keychain, otherwise in ~/.claude/.credentials.json.",
+      "default": "",
+      "sensitive": true
+    },
+    "github_token": {
+      "type": "string",
+      "title": "GitHub token (optional)",
+      "description": "Token to raise GitHub rate limits and read private repositories. Masked, and kept out of settings: in the macOS Keychain, otherwise in ~/.claude/.credentials.json.",
+      "default": "",
+      "sensitive": true
+    },
+    "linear_api_key": {
+      "type": "string",
+      "title": "Linear API key (optional)",
+      "description": "Personal API key from Linear settings, to read Linear issues. Masked, and kept out of settings: in the macOS Keychain, otherwise in ~/.claude/.credentials.json.",
+      "default": "",
+      "sensitive": true
+    },
+    "apk_inspector_jadx": {
+      "type": "file",
+      "title": "jadx executable (optional)",
+      "description": "Full path to a local jadx program. Enables the optional apk_decompile tool. Leave empty to keep it off.",
+      "default": ""
+    }
+  }
 }

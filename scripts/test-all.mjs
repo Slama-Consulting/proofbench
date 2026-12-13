@@ -1,4 +1,4 @@
-// Runs the four servers tests, then rebuilds the bundles and checks that they start.
+// Runs the five servers tests and the setup script tests, then rebuilds the bundles and checks that they start.
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -10,5 +10,6 @@ const run = (cmd, args, cwd) => {
 };
 
 for (const s of ["regression-tracer", "workflow-gate", "apk-inspector", "ticket-reader", "docs-lookup"]) run("npx", ["vitest", "run"], join(root, "mcp", s));
+run(process.execPath, ["--test", join(root, "scripts", "setup-lib.test.mjs")], root);
 run(process.execPath, [join(root, "scripts", "bundle.mjs")], root);
 run(process.execPath, [join(root, "scripts", "smoke.mjs")], root);
