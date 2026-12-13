@@ -35,7 +35,11 @@ interface Reply {
 
 /** Read-only: neither the repository nor anything external changes, only the investigation log grows. */
 const READS: ToolAnnotations = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
-const READS_NETWORK: ToolAnnotations = { readOnlyHint: true, destructiveHint: false, openWorldHint: true };
+/**
+ * Reads a tracker with your GitLab token or Jira session: nothing changes there, but credentials leave the machine,
+ * so it is not announced as read-only and an assistant that asks before such tools asks.
+ */
+const READS_WITH_CREDENTIALS: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, openWorldHint: true };
 /** Adds without removing anything. */
 const ADDS: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
 /** Erases: untracked files of a copy, copies, a bisect in progress, or a previous report. */
@@ -114,7 +118,7 @@ function evidenceSince(inv: Investigation, before: number) {
 export function createServer(deps: ServerDeps = {}): McpServer {
   const { root, worktreesDir, ...linkDeps } = deps;
   const { configPath } = deps;
-  const server = new McpServer({ name: "regression-tracer", version: "0.1.0" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "regression-tracer", version: "0.6.0" }, { instructions: INSTRUCTIONS });
   const queues = new Map<string, Promise<unknown>>();
   const copyOf = (inv: Investigation, path: string) => snapshotOf(inv, path, worktreesDir);
 
@@ -356,7 +360,7 @@ export function createServer(deps: ServerDeps = {}): McpServer {
   investigationTool(
     "link_change",
     "Goes back from a commit to its MR and tickets, with the source of each link. A link is a lead, not a cause.",
-    READS_NETWORK,
+    READS_WITH_CREDENTIALS,
     z.strictObject({ ...inRepo, sha: id }),
     (inv, { repoId, sha }) => linkChange(inv, repoId, sha, linkDeps),
   );
@@ -372,7 +376,7 @@ export function createServer(deps: ServerDeps = {}): McpServer {
   citingTool(
     "check_fix",
     "Searches for the fix target by target: reading facts and coverage. Without targets: latest tag, default branch, release branches, open MRs.",
-    READS_NETWORK,
+    READS_WITH_CREDENTIALS,
     z.strictObject({
       ...inRepo,
       culprit: id.optional(),

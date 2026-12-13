@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
+import { prepareCall, readGitControl, restoreGitControl, shieldArgs, shieldEnv, withConfig, type GitControl, type RawGit } from "./shield.js";
 
 export interface GitResult {
   stdout: string;
@@ -12,7 +12,6 @@ export interface GitResult {
 const MAX_BUFFER = 64 * 1024 * 1024;
 const DEFAULT_TIMEOUT_MS = 60_000;
 const IS_WIN = process.platform === "win32";
-const NULL_DEVICE = IS_WIN ? "NUL" : "/dev/null";
 
 function isFile(p: string): boolean {
   try {
@@ -57,13 +56,31 @@ function gitPath(): string | null {
 }
 
 const STRIPPED_ENV = new Set(["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"]);
+const GIT_CONFIG_RE = /^GIT_CONFIG_(COUNT|KEY_\d+|VALUE_\d+|PARAMETERS)$/;
+const SECRET_ENV = new Set(["GITLAB_TOKEN", "JIRA_API_TOKEN", "JIRA_EMAIL"]);
+const SECRET_NAME_RE = /TOKEN|SECRET|PASSWORD|KEY/;
 
-function buildEnv(): NodeJS.ProcessEnv {
+/** A variable that holds a credential by its name: never given to git, to retrace, or to the tested code. */
+export function isSecretName(name: string): boolean {
+  const upper = name.toUpperCase();
+  return SECRET_ENV.has(upper) || SECRET_NAME_RE.test(upper);
+}
+
+/**
+ * git's environment: no variable named like a secret, so that a program git might still start gets none of them.
+ * GIT_CONFIG_* is git's own configuration channel, set by the user: kept whole.
+ */
+export function gitEnv(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [k, v] of Object.entries(process.env)) {
     const key = k.toUpperCase();
-    if (STRIPPED_ENV.has(key) || key === "GIT_OPTIONAL_LOCKS" || key === "LC_ALL" || key === "GIT_TERMINAL_PROMPT") continue;
+    if (STRIPPED_ENV.has(key) || key === "GIT_OPTIONAL_LOCKS" || key === "LC_ALL" || key === "GIT_TERMINAL_PROMPT" || (isSecretName(k) && !GIT_CONFIG_RE.test(key))) continue;
     env[k] = v;
+  }
+  // git finds filter and transport programs (git-lfs, ssh…) through PATH: only absolute folders, never the
+  // repository or the current folder.
+  for (const key of Object.keys(env).filter((k) => k.toUpperCase() === "PATH")) {
+    env[key] = (env[key] ?? "").split(delimiter).filter((d) => d.trim() !== "" && isAbsolute(d.trim().replace(/^"(.*)"$/, "$1"))).join(delimiter);
   }
   env.GIT_TERMINAL_PROMPT = "0";
   env.GIT_OPTIONAL_LOCKS = "0";
@@ -71,147 +88,24 @@ function buildEnv(): NodeJS.ProcessEnv {
   return env;
 }
 
-/**
- * Runs git without a shell (execFile) with an absolute path resolved outside the cwd. Never throws:
- * the exit code is returned; git not found, a launch failure or a timeout give
- * code -1 with the reason in stderr.
- *
- * Note for callers: the repository config must not execute code. Neutralised here:
- * core.fsmonitor, core.hooksPath, diff.external, and the filter drivers on the subcommands that write or compare files (empty: a `git diff` without --no-ext-diff fails instead of
- * running the repository's command). textconv is NOT neutralised globally: any diff/show/log -p style command must receive --no-ext-diff and --no-textconv.
- */
-/** Subcommands that write or compare working-tree files: the repository's filter drivers would run there. */
-const CHECKOUT_COMMANDS = new Set([
-  "worktree", "checkout", "switch", "reset", "restore", "bisect", "clean", "stash", "read-tree", "merge", "cherry-pick", "revert", "rebase", "pull",
-  "status", "diff", "diff-index", "diff-files", "add", "commit", "update-index", "checkout-index", "cat-file",
-]);
-const FILTER_NAME_RE = /^[A-Za-z0-9._-]+$/;
-/** The Git LFS filter, configured the way `git lfs install` does: kept, a build may need the real files. */
-const LFS_COMMAND_RE = /^git-lfs (smudge|clean|filter-process)( -- %f)?$/;
-
-/**
- * Every filter driver configured for `cwd` (smudge, clean, process), emptied through the environment, where
- * key and value stay separate. Git LFS keeps its own commands. A name outside the safe alphabet is refused.
- */
-export async function noFilters(cwd: string): Promise<NodeJS.ProcessEnv> {
-  const r = await git(cwd, ["config", "-z", "--get-regexp", "^filter\\."]);
-  const keys: [string, string][] = [];
-  for (const entry of r.stdout.split("\0").filter(Boolean)) {
-    const nl = entry.indexOf("\n");
-    const key = nl < 0 ? entry : entry.slice(0, nl);
-    const value = nl < 0 ? "" : entry.slice(nl + 1);
-    const parts = key.split(".");
-    const name = parts.slice(1, -1).join(".");
-    const field = parts.at(-1)!.toLowerCase();
-    if (!FILTER_NAME_RE.test(name)) throw new Error(`Git filter with a refused name: ${JSON.stringify(name)}`);
-    if (name === "lfs" && LFS_COMMAND_RE.test(value.trim())) continue;
-    if (field === "smudge" || field === "clean" || field === "process") keys.push([`filter.${name}.${field}`, ""]);
-    if (field === "required") keys.push([`filter.${name}.required`, "false"]);
-  }
-  const env: NodeJS.ProcessEnv = { GIT_CONFIG_COUNT: String(keys.length) };
-  keys.forEach(([key, value], i) => {
-    env[`GIT_CONFIG_KEY_${i}`] = key;
-    env[`GIT_CONFIG_VALUE_${i}`] = value;
-  });
-  return env;
+function failed(stderr: string): GitResult {
+  return { stdout: "", stderr, code: -1 };
 }
 
-const commonDirs = new Map<string, string | null>();
-const filterCache = new Map<string, { stamp: string; env: NodeJS.ProcessEnv }>();
-
-const MAX_INCLUDE_DEPTH = 5;
-
-/** `path = …` values of a config file: its include and includeIf targets (over-reading only costs a hash). */
-function includedPaths(file: string, text: string, home: string): string[] {
-  return [...text.matchAll(/^\s*path\s*=\s*"?([^"\n]+?)"?\s*$/gim)].map(([, raw]) => {
-    const p = raw!.trim();
-    if (p.startsWith("~/")) return join(home, p.slice(2));
-    return isAbsolute(p) ? p : resolve(dirname(file), p);
-  });
-}
-
-/**
- * The content of every config file that can define a filter, the files they include, recursively: a change, even
- * one that keeps size and date, or one in an included file, is seen.
- */
-function configStamp(commonDir: string): string {
-  const home = process.env.HOME ?? process.env.USERPROFILE ?? "";
-  const xdg = process.env.XDG_CONFIG_HOME ?? (home ? join(home, ".config") : "");
-  const roots = [join(commonDir, "config"), join(commonDir, "config.worktree"), home && join(home, ".gitconfig"), xdg && join(xdg, "git", "config"), process.env.GIT_CONFIG_GLOBAL ?? ""].filter(Boolean);
-  const hash = createHash("sha256");
-  const seen = new Set<string>();
-  const visit = (file: string, depth: number) => {
-    if (seen.has(file) || depth > MAX_INCLUDE_DEPTH) return;
-    seen.add(file);
-    let text: string;
-    try {
-      text = readFileSync(file, "utf8");
-    } catch {
-      hash.update(`${file}\0-\0`);
-      return;
-    }
-    hash.update(`${file}\0${text}\0`);
-    for (const included of includedPaths(file, text, home)) visit(included, depth + 1);
-  };
-  for (const root of roots) visit(root, 0);
-  return hash.digest("hex");
-}
-
-/** `noFilters`, read again only when a config file changed. */
-async function cachedNoFilters(cwd: string): Promise<NodeJS.ProcessEnv> {
-  let common = commonDirs.get(cwd);
-  if (common === undefined) {
-    const r = await git(cwd, ["rev-parse", "--git-common-dir"]);
-    common = r.code === 0 ? resolve(cwd, r.stdout.trim()) : null;
-    if (common) commonDirs.set(cwd, common);
-  }
-  if (!common) return noFilters(cwd);
-  const stamp = configStamp(common);
-  const hit = filterCache.get(common);
-  if (hit && hit.stamp === stamp) return hit.env;
-  const env = await noFilters(cwd);
-  filterCache.set(common, { stamp, env });
-  return env;
-}
-
-export async function git(
-  cwd: string,
-  args: string[],
-  opts: { timeoutMs?: number; input?: string } = {},
-): Promise<GitResult> {
-  let filters: NodeJS.ProcessEnv = {};
-  if (CHECKOUT_COMMANDS.has(args[0] ?? "")) {
-    try {
-      filters = await cachedNoFilters(cwd);
-    } catch (e) {
-      return { stdout: "", stderr: (e as Error).message, code: -1 };
-    }
-  }
+/** The executable, or why it cannot be used. */
+function gitFor(cwd: string): string | GitResult {
   const exe = gitPath();
-  if (!exe) {
-    return Promise.resolve({ stdout: "", stderr: "git not found in PATH (or invalid GIT_PATH)", code: -1 });
-  }
-  if (sameDir(dirname(exe), cwd)) {
-    return Promise.resolve({ stdout: "", stderr: "git resolved inside the analysed repository: refused", code: -1 });
-  }
+  if (!exe) return failed("git not found in PATH (or invalid GIT_PATH)");
+  if (sameDir(dirname(exe), cwd)) return failed("git resolved inside the analysed repository: refused");
+  return exe;
+}
+
+function execGit(exe: string, cwd: string, argv: string[], env: NodeJS.ProcessEnv, opts: { timeoutMs?: number; input?: string }): Promise<GitResult> {
   return new Promise<GitResult>((resolvePromise) => {
     const child = execFile(
       exe,
-      [
-        "-c", "core.quotePath=false",
-        "-c", "core.fsmonitor=false",
-        "-c", "diff.external=",
-        "-c", `core.hooksPath=${NULL_DEVICE}`,
-        ...args,
-      ],
-      {
-        cwd,
-        maxBuffer: MAX_BUFFER,
-        timeout: opts.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-        env: { ...buildEnv(), ...filters },
-        encoding: "utf8",
-        windowsHide: true,
-      },
+      argv,
+      { cwd, maxBuffer: MAX_BUFFER, timeout: opts.timeoutMs ?? DEFAULT_TIMEOUT_MS, env, encoding: "utf8", windowsHide: true },
       (error, stdout, stderr) => {
         if (!error) {
           resolvePromise({ stdout, stderr, code: 0 });
@@ -229,3 +123,34 @@ export async function git(
     }
   });
 }
+
+/** The shield's own reads (config, rev-parse): shielded arguments, no filter lookup. */
+const raw: RawGit = (cwd, args, env = {}) => {
+  const exe = gitFor(cwd);
+  return typeof exe === "string" ? execGit(exe, cwd, shieldArgs(args), { ...gitEnv(), ...shieldEnv(), ...env }, {}) : Promise.resolve(exe);
+};
+
+/**
+ * Runs git through the shield (shield.ts), without a shell (execFile), with an absolute path resolved outside the
+ * cwd: see `prepareCall` for what each call checks. Never throws: git not found, a refused call, a launch failure
+ * or a timeout give code -1 with the reason in stderr.
+ */
+export async function git(
+  cwd: string,
+  args: string[],
+  opts: { timeoutMs?: number; input?: string } = {},
+): Promise<GitResult> {
+  const exe = gitFor(cwd);
+  if (typeof exe !== "string") return exe;
+  let call: { argv: string[]; overrides: [string, string][]; env: NodeJS.ProcessEnv };
+  try {
+    call = await prepareCall(cwd, args, raw);
+  } catch (e) {
+    return failed((e as Error).message);
+  }
+  return execGit(exe, cwd, call.argv, withConfig({ ...gitEnv(), ...shieldEnv(), ...call.env }, call.overrides), opts);
+}
+
+/** Git control files of the repository, to put back after the tested code ran: see shield.ts. */
+export const readControl = (cwd: string) => readGitControl(cwd, raw);
+export const restoreControl = (control: GitControl) => restoreGitControl(control, raw);

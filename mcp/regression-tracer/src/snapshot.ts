@@ -3,6 +3,7 @@ import { rm, rmdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { git } from "./git.js";
+import { forgetCopy, isolatedCopy } from "./shield.js";
 import { isInvestigationId, type Investigation, type Snapshot } from "./investigation.js";
 
 export type { Snapshot };
@@ -37,13 +38,15 @@ function checkCopyEntry(entry: string): void {
     typeof entry !== "string" ||
     entry === "" ||
     entry.split(/[\\/]/).includes("..") ||
+    // The copy's git folder is its own: nothing is copied into it.
+    entry.split(/[\\/]/).some((part) => part.toLowerCase() === ".git") ||
     entry.includes("\0") ||
     isAbsolute(entry) ||
     /^[A-Za-z]:/.test(entry) ||
     entry.startsWith("\\") ||
     entry.startsWith("/");
   if (bad) {
-    throw new Error(`copyFiles: path refused (must be relative, without ".."): ${JSON.stringify(entry)}`);
+    throw new Error(`copyFiles: path refused (must be relative, without ".." or .git): ${JSON.stringify(entry)}`);
   }
 }
 
@@ -151,10 +154,13 @@ export async function openSnapshot(
   while (existsSync(join(invDir, String(n))) || existsSync(join(invDir, `${n}.files`))) n++;
   const path = join(invDir, String(n));
 
-  const added = await git(repo, ["worktree", "add", "--detach", path, sha]);
-  if (added.code !== 0) {
-    await git(repo, ["worktree", "prune"]);
-    throw new Error(`Cannot create the working copy for ${ref}: ${added.stderr.trim()}`);
+  // A separate clone, not a linked worktree: the code a bisect runs there cannot reach the repository's config,
+  // hooks or refs.
+  try {
+    await isolatedCopy(repo, path, sha, git);
+  } catch (e) {
+    await removeCopy(path);
+    throw new Error(`Cannot create the working copy for ${ref}: ${(e as Error).message}`);
   }
 
   const misses: string[] = [];
@@ -184,7 +190,7 @@ export async function openSnapshot(
       if ((e as NodeJS.ErrnoException).code === "ENOENT" || (e as NodeJS.ErrnoException).code === "ENOTDIR") {
         misses.push(f);
       } else {
-        await removeWorktree(repo, path);
+        await removeCopy(path);
         await rm(filesDir, { recursive: true, force: true });
         throw new Error(`Cannot copy ${f}: ${(e as Error).message}`);
       }
@@ -213,25 +219,17 @@ export function restoreCopyFiles(snapshot: Snapshot): void {
   }
 }
 
-async function removeWorktree(repo: string, path: string): Promise<string | null> {
+async function removeCopy(path: string): Promise<string | null> {
+  forgetCopy(path);
   let last = "";
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const r = await git(repo, ["worktree", "remove", "--force", "--force", path]);
-    if (r.code === 0 || !existsSync(path)) {
-      last = "";
-      break;
-    }
-    last = r.stderr.trim();
-    await sleep(200 * (attempt + 1));
-  }
-  if (existsSync(path)) {
+  for (let attempt = 0; attempt < 5 && existsSync(path); attempt++) {
     try {
       await rm(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch (e) {
-      last = `${last} ${(e as Error).message}`.trim();
+      last = (e as Error).message;
+      await sleep(200 * (attempt + 1));
     }
   }
-  await git(repo, ["worktree", "prune"]);
   return existsSync(path) ? last || "folder still present" : null;
 }
 
@@ -256,7 +254,7 @@ export async function closeSnapshots(inv: Investigation, baseDir: string = defau
       remaining.push(snap);
       continue;
     }
-    const err = await removeWorktree(repo, snap.path);
+    const err = await removeCopy(snap.path);
     if (err) {
       failures.push(`${snap.path}: ${err}`);
       remaining.push(snap);

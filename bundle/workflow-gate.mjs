@@ -2980,7 +2980,7 @@ var require_compile = __commonJS({
       const schOrFunc = root.refs[ref];
       if (schOrFunc)
         return schOrFunc;
-      let _sch = resolve6.call(this, root, ref);
+      let _sch = resolve7.call(this, root, ref);
       if (_sch === void 0) {
         const schema = (_a3 = root.localRefs) === null || _a3 === void 0 ? void 0 : _a3[ref];
         const { schemaId } = this.opts;
@@ -3007,7 +3007,7 @@ var require_compile = __commonJS({
     function sameSchemaEnv(s1, s2) {
       return s1.schema === s2.schema && s1.root === s2.root && s1.baseId === s2.baseId;
     }
-    function resolve6(root, ref) {
+    function resolve7(root, ref) {
       let sch;
       while (typeof (sch = this.refs[ref]) == "string")
         ref = sch;
@@ -3338,10 +3338,10 @@ var require_utils = __commonJS({
         return removeDotSegments(path);
       }
       const segments = path.split("/");
-      const last = segments.length - 1;
+      const last2 = segments.length - 1;
       const output2 = [];
       let trailingDirectory = false;
-      for (let i = 0; i <= last; i++) {
+      for (let i = 0; i <= last2; i++) {
         const segment = segments[i];
         if (segment === "." || segment === "..") {
           if (segment === "..") {
@@ -3351,7 +3351,7 @@ var require_utils = __commonJS({
               output2.push("..");
             }
           }
-          trailingDirectory = i === last;
+          trailingDirectory = i === last2;
         } else {
           output2.push(segment);
         }
@@ -3867,11 +3867,11 @@ var require_fast_uri = __commonJS({
         normalizeString(uri, options);
       } else if (typeof uri === "object") {
         uri = /** @type {T} */
-        parse3(serialize(uri, options), options);
+        parse4(serialize(uri, options), options);
       }
       return uri;
     }
-    function resolve6(baseURI, relativeURI, options) {
+    function resolve7(baseURI, relativeURI, options) {
       const schemelessOptions = options ? Object.assign({ scheme: "null" }, options) : { scheme: "null" };
       const {
         parsed: baseParsed,
@@ -3907,50 +3907,50 @@ var require_fast_uri = __commonJS({
       schemelessOptions.skipEscape = true;
       return serialize(resolved2, schemelessOptions);
     }
-    function resolveComponent(base, relative3, options, skipNormalization) {
+    function resolveComponent(base, relative4, options, skipNormalization) {
       const target = {};
       if (!skipNormalization) {
-        base = parse3(serialize(base, options), options);
-        relative3 = parse3(serialize(relative3, options), options);
+        base = parse4(serialize(base, options), options);
+        relative4 = parse4(serialize(relative4, options), options);
       }
       options = options || {};
-      if (!options.tolerant && relative3.scheme) {
-        target.scheme = relative3.scheme;
-        target.userinfo = relative3.userinfo;
-        target.host = relative3.host;
-        target.port = relative3.port;
-        target.path = removeDotSegments(relative3.path || "");
-        target.query = relative3.query;
+      if (!options.tolerant && relative4.scheme) {
+        target.scheme = relative4.scheme;
+        target.userinfo = relative4.userinfo;
+        target.host = relative4.host;
+        target.port = relative4.port;
+        target.path = removeDotSegments(relative4.path || "");
+        target.query = relative4.query;
       } else {
-        if (relative3.userinfo !== void 0 || relative3.host !== void 0 || relative3.port !== void 0) {
-          target.userinfo = relative3.userinfo;
-          target.host = relative3.host;
-          target.port = relative3.port;
-          target.path = removeDotSegments(relative3.path || "");
-          target.query = relative3.query;
+        if (relative4.userinfo !== void 0 || relative4.host !== void 0 || relative4.port !== void 0) {
+          target.userinfo = relative4.userinfo;
+          target.host = relative4.host;
+          target.port = relative4.port;
+          target.path = removeDotSegments(relative4.path || "");
+          target.query = relative4.query;
         } else {
-          if (!relative3.path) {
+          if (!relative4.path) {
             target.path = base.path;
-            if (relative3.query !== void 0) {
-              target.query = relative3.query;
+            if (relative4.query !== void 0) {
+              target.query = relative4.query;
             } else {
               target.query = base.query;
             }
           } else {
-            if (relative3.path[0] === "/") {
-              target.path = removeDotSegments(relative3.path);
+            if (relative4.path[0] === "/") {
+              target.path = removeDotSegments(relative4.path);
             } else {
               const baseHasAuthority = base.userinfo !== void 0 || base.host !== void 0 || base.port !== void 0;
               if (baseHasAuthority && !base.path) {
-                target.path = "/" + relative3.path;
+                target.path = "/" + relative4.path;
               } else if (!base.path) {
-                target.path = relative3.path;
+                target.path = relative4.path;
               } else {
-                target.path = base.path.slice(0, base.path.lastIndexOf("/") + 1) + relative3.path;
+                target.path = base.path.slice(0, base.path.lastIndexOf("/") + 1) + relative4.path;
               }
               target.path = base.scheme === void 0 && !baseHasAuthority && target.path[0] !== "/" ? removeDotSegmentsRelative(target.path) : removeDotSegments(target.path);
             }
-            target.query = relative3.query;
+            target.query = relative4.query;
           }
           target.userinfo = base.userinfo;
           target.host = base.host;
@@ -3958,7 +3958,7 @@ var require_fast_uri = __commonJS({
         }
         target.scheme = base.scheme;
       }
-      target.fragment = relative3.fragment;
+      target.fragment = relative4.fragment;
       return target;
     }
     function equal(uriA, uriB, options) {
@@ -4229,7 +4229,7 @@ var require_fast_uri = __commonJS({
       }
       return { parsed, malformedAuthorityOrPort, malformedPercentEncoding, malformedSchemeSpecific, malformedHost, malformedScheme };
     }
-    function parse3(uri, opts) {
+    function parse4(uri, opts) {
       return parseWithStatus(uri, opts).parsed;
     }
     function normalizeString(uri, opts) {
@@ -4262,11 +4262,11 @@ var require_fast_uri = __commonJS({
     var fastUri = {
       SCHEMES,
       normalize,
-      resolve: resolve6,
+      resolve: resolve7,
       resolveComponent,
       equal,
       serialize,
-      parse: parse3
+      parse: parse4
     };
     module.exports = fastUri;
     module.exports.default = fastUri;
@@ -7252,7 +7252,7 @@ var require_dist = __commonJS({
 });
 
 // mcp/workflow-gate/src/server.ts
-import { realpathSync as realpathSync3 } from "node:fs";
+import { realpathSync as realpathSync5 } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 // mcp/workflow-gate/node_modules/zod/v3/helpers/util.js
@@ -11669,9 +11669,9 @@ function putProp(target, key, value) {
     target[key] = value;
 }
 function mirrorShape(target, source, keys, wrap) {
-  const raw = sourceShape(source);
+  const raw2 = sourceShape(source);
   for (const key of keys) {
-    const desc = Object.getOwnPropertyDescriptor(raw, key);
+    const desc = Object.getOwnPropertyDescriptor(raw2, key);
     if (!desc.enumerable)
       continue;
     if (desc.get) {
@@ -11937,10 +11937,10 @@ function pick(schema, mask) {
   return clone(schema, mergeDefs(currDef, { shape: newShape, checks: [] }));
 }
 function maskedKeys(schema, mask) {
-  const raw = sourceShape(schema);
+  const raw2 = sourceShape(schema);
   const keys = [];
   for (const key of Reflect.ownKeys(mask)) {
-    if (!Object.getOwnPropertyDescriptor(raw, key)?.enumerable) {
+    if (!Object.getOwnPropertyDescriptor(raw2, key)?.enumerable) {
       throw new Error(`Unrecognized key: "${String(key)}"`);
     }
     if (mask[key])
@@ -12746,18 +12746,18 @@ var validateAsync = async (schema, value, _ctx) => {
   return result.issues.length === 0;
 };
 var _encode = (_Err) => {
-  const parse3 = _parse(_Err);
+  const parse4 = _parse(_Err);
   const fn = (schema, value, _ctx, _params) => {
     const ctx = _ctx ? { ..._ctx, direction: "backward" } : { direction: "backward" };
-    return parse3(schema, value, ctx, finalizeParams(fn, _params));
+    return parse4(schema, value, ctx, finalizeParams(fn, _params));
   };
   return fn;
 };
 var encode = /* @__PURE__ */ _encode($ZodRealError);
 var _decode = (_Err) => {
-  const parse3 = _parse(_Err);
+  const parse4 = _parse(_Err);
   const fn = (schema, value, _ctx, _params) => {
-    return parse3(schema, value, _ctx, finalizeParams(fn, _params));
+    return parse4(schema, value, _ctx, finalizeParams(fn, _params));
   };
   return fn;
 };
@@ -14252,7 +14252,7 @@ function capSize(inst, size) {
   if (!caps.length)
     return;
   const cap = Math.min(...caps.map((c) => c[0]));
-  const parse3 = inst._zod.parse;
+  const parse4 = inst._zod.parse;
   inst._zod.parse = (payload, ctx) => {
     const n = size(payload.value);
     if (n > cap && !ctx?.skipChecks && ctx?.direction !== "backward") {
@@ -14266,7 +14266,7 @@ function capSize(inst, size) {
         }
       }
     }
-    return parse3(payload, ctx);
+    return parse4(payload, ctx);
   };
 }
 var arraySize = (input2) => Array.isArray(input2) ? input2.length : -1;
@@ -15955,7 +15955,7 @@ var recursive = /* @__PURE__ */ new WeakMap();
 var NONE = 0;
 var ASSUMED = 1;
 var PROVEN = 2;
-function isRecursive(inst, stack, resolve6) {
+function isRecursive(inst, stack, resolve7) {
   const cached2 = recursive.get(inst);
   if (cached2 !== void 0)
     return cached2 ? PROVEN : NONE;
@@ -15965,7 +15965,7 @@ function isRecursive(inst, stack, resolve6) {
   let result = NONE;
   const check2 = (child) => {
     if (result !== PROVEN && child?._zod) {
-      const answer = isRecursive(child, stack, resolve6);
+      const answer = isRecursive(child, stack, resolve7);
       if (answer > result)
         result = answer;
     }
@@ -15976,7 +15976,7 @@ function isRecursive(inst, stack, resolve6) {
       const desc = Object.getOwnPropertyDescriptor(sh, key);
       if (spread && !desc.enumerable)
         continue;
-      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve6) : NONE;
+      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve7) : NONE;
       if (child > answer)
         answer = child;
     }
@@ -15990,8 +15990,8 @@ function isRecursive(inst, stack, resolve6) {
   const kind = def.type;
   switch (kind) {
     case "object": {
-      const raw = rawShape(def);
-      merge2(raw ? shape(raw, true) : ASSUMED);
+      const raw2 = rawShape(def);
+      merge2(raw2 ? shape(raw2, true) : ASSUMED);
       check2(def.catchall);
       break;
     }
@@ -16040,7 +16040,7 @@ function isRecursive(inst, stack, resolve6) {
       break;
     // `$ZodLazy` caches its inner on the def, so a resolved edge is followed exactly
     case "lazy": {
-      const inner = def._cachedInner ?? (resolve6 ? inst._zod.innerType : void 0);
+      const inner = def._cachedInner ?? (resolve7 ? inst._zod.innerType : void 0);
       merge2(inner ? isRecursive(inner, stack, false) : ASSUMED);
       break;
     }
@@ -20243,11 +20243,11 @@ var capitalizeFirstCharacter = (text) => {
 };
 function getUnitTypeFromNumber(number4) {
   const abs = Math.abs(number4);
-  const last = abs % 10;
-  const last2 = abs % 100;
-  if (last2 >= 11 && last2 <= 19 || last === 0)
+  const last2 = abs % 10;
+  const last22 = abs % 100;
+  if (last22 >= 11 && last22 <= 19 || last2 === 0)
     return "many";
-  if (last === 1)
+  if (last2 === 1)
     return "one";
   return "few";
 }
@@ -30409,7 +30409,7 @@ function resolveRef(ref, ctx) {
   throw new Error(`Reference not found: ${ref}`);
 }
 function checkObjectGuards(objectSchema, guards) {
-  const guard = z.transform((value) => value).check((payload) => {
+  const guard2 = z.transform((value) => value).check((payload) => {
     const value = payload.value;
     if (typeof value !== "object" || value === null || Array.isArray(value))
       return;
@@ -30454,7 +30454,7 @@ function checkObjectGuards(objectSchema, guards) {
       }
     }
   });
-  return guard.pipe(objectSchema);
+  return guard2.pipe(objectSchema);
 }
 function canonicalKey(value, seen) {
   if (value === null)
@@ -30463,8 +30463,8 @@ function canonicalKey(value, seen) {
   if (type !== "object") {
     if (type === "number" && Number.isNaN(value))
       return null;
-    const raw = String(value);
-    return `${type[0]}${raw.length}:${raw}`;
+    const raw2 = String(value);
+    return `${type[0]}${raw2.length}:${raw2}`;
   }
   if (seen.has(value))
     return null;
@@ -30538,7 +30538,7 @@ function plural(n) {
   return n === 1 ? "element" : "elements";
 }
 function checkArrayGuards(arraySchema, guards) {
-  const guard = z.transform((value) => value).check((payload) => {
+  const guard2 = z.transform((value) => value).check((payload) => {
     const items = payload.value;
     if (!Array.isArray(items))
       return;
@@ -30588,7 +30588,7 @@ function checkArrayGuards(arraySchema, guards) {
       }
     }
   });
-  return guard.pipe(arraySchema);
+  return guard2.pipe(arraySchema);
 }
 function getTupleRest(restSchema, ctx) {
   if (restSchema === false) {
@@ -34478,7 +34478,7 @@ var Protocol = class {
           return;
         }
         const pollInterval = task2.pollInterval ?? this._options?.defaultTaskPollInterval ?? 1e3;
-        await new Promise((resolve6) => setTimeout(resolve6, pollInterval));
+        await new Promise((resolve7) => setTimeout(resolve7, pollInterval));
         options?.signal?.throwIfAborted();
       }
     } catch (error62) {
@@ -34495,7 +34495,7 @@ var Protocol = class {
    */
   request(request, resultSchema, options) {
     const { relatedRequestId, resumptionToken, onresumptiontoken, task, relatedTask } = options ?? {};
-    return new Promise((resolve6, reject) => {
+    return new Promise((resolve7, reject) => {
       const earlyReject = (error62) => {
         reject(error62);
       };
@@ -34573,7 +34573,7 @@ var Protocol = class {
           if (!parseResult.success) {
             reject(parseResult.error);
           } else {
-            resolve6(parseResult.data);
+            resolve7(parseResult.data);
           }
         } catch (error62) {
           reject(error62);
@@ -34835,12 +34835,12 @@ var Protocol = class {
       }
     } catch {
     }
-    return new Promise((resolve6, reject) => {
+    return new Promise((resolve7, reject) => {
       if (signal.aborted) {
         reject(new McpError(ErrorCode.InvalidRequest, "Request cancelled"));
         return;
       }
-      const timeoutId = setTimeout(resolve6, interval);
+      const timeoutId = setTimeout(resolve7, interval);
       signal.addEventListener("abort", () => {
         clearTimeout(timeoutId);
         reject(new McpError(ErrorCode.InvalidRequest, "Request cancelled"));
@@ -35980,7 +35980,7 @@ var McpServer = class {
     let task = createTaskResult.task;
     const pollInterval = task.pollInterval ?? 5e3;
     while (task.status !== "completed" && task.status !== "failed" && task.status !== "cancelled") {
-      await new Promise((resolve6) => setTimeout(resolve6, pollInterval));
+      await new Promise((resolve7) => setTimeout(resolve7, pollInterval));
       const updatedTask = await extra.taskStore.getTask(taskId);
       if (!updatedTask) {
         throw new McpError(ErrorCode.InternalError, `Task ${taskId} not found during polling`);
@@ -36644,22 +36644,22 @@ var StdioServerTransport = class {
     this.onclose?.();
   }
   send(message) {
-    return new Promise((resolve6) => {
+    return new Promise((resolve7) => {
       const json2 = serializeMessage(message);
       if (this._stdout.write(json2)) {
-        resolve6();
+        resolve7();
       } else {
-        this._stdout.once("drain", resolve6);
+        this._stdout.once("drain", resolve7);
       }
     });
   }
 };
 
 // mcp/workflow-gate/src/gate.ts
-import { createHash, randomUUID } from "node:crypto";
-import { chmodSync, lstatSync as lstatSync3, mkdirSync, readdirSync, readFileSync as readFileSync2, readlinkSync, renameSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { isAbsolute as isAbsolute3, join as join4, relative as relative2, resolve as resolve3, sep } from "node:path";
+import { createHash as createHash3, randomUUID } from "node:crypto";
+import { chmodSync as chmodSync2, lstatSync as lstatSync4, mkdirSync as mkdirSync3, readdirSync as readdirSync2, readFileSync as readFileSync3, readlinkSync as readlinkSync2, realpathSync as realpathSync3, renameSync as renameSync2, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "node:fs";
+import { homedir as homedir3 } from "node:os";
+import { isAbsolute as isAbsolute4, join as join7, relative as relative3, resolve as resolve4, sep } from "node:path";
 
 // mcp/workflow-gate/src/checklists.ts
 var run = (id, label, rest) => ({ id, label, kind: "run", required: true, expect: "zero", ...rest });
@@ -36738,8 +36738,8 @@ var num = (text, re) => Number(re.exec(text)?.[1] ?? 0);
 function parseSummaryLine(text, total, parser) {
   return { total, failed: num(text, /(\d+) failed/), skipped: num(text, /(\d+) skipped/) + num(text, /(\d+) todo/), parser };
 }
-function parseTests(raw) {
-  const text = raw.replace(ANSI_RE, "");
+function parseTests(raw2) {
+  const text = raw2.replace(ANSI_RE, "");
   const jest = [...text.matchAll(/^Tests:\s+(.*?(\d+) total)\s*$/gm)].at(-1);
   if (jest) return parseSummaryLine(jest[1], Number(jest[2]), "jest");
   const vitest = [...text.matchAll(/^\s*Tests\s+(.*)\((\d+)\)\s*$/gm)].at(-1);
@@ -36781,130 +36781,14 @@ function readJunitXml(repo, paths, sinceMs) {
 }
 
 // mcp/workflow-gate/src/exec.ts
-import { execFile as execFile2 } from "node:child_process";
-import { existsSync as existsSync2, lstatSync as lstatSync2, realpathSync } from "node:fs";
-import { isAbsolute as isAbsolute2, join as join3, relative, resolve as resolve2 } from "node:path";
+import { existsSync as existsSync3, lstatSync as lstatSync3, realpathSync as realpathSync2 } from "node:fs";
+import { isAbsolute as isAbsolute3, join as join5, relative as relative2, resolve as resolve3 } from "node:path";
 
 // mcp/workflow-gate/src/git.ts
 import { execFile, spawn } from "node:child_process";
-import { existsSync, statSync } from "node:fs";
-import { delimiter, dirname, isAbsolute, join as join2, resolve } from "node:path";
+import { existsSync as existsSync2, statSync as statSync2 } from "node:fs";
+import { delimiter, dirname as dirname2, isAbsolute as isAbsolute2, join as join3, resolve as resolve2 } from "node:path";
 import { createInterface } from "node:readline";
-var MAX_BUFFER = 64 * 1024 * 1024;
-var DEFAULT_TIMEOUT_MS = 6e4;
-var IS_WIN = process.platform === "win32";
-var NULL_DEVICE = IS_WIN ? "NUL" : "/dev/null";
-function isFile(p) {
-  try {
-    return statSync(p).isFile();
-  } catch {
-    return false;
-  }
-}
-function sameDir(a, b) {
-  const x = resolve(a);
-  const y = resolve(b);
-  return IS_WIN ? x.toLowerCase() === y.toLowerCase() : x === y;
-}
-function findOnPath(base, override) {
-  if (override && isAbsolute(override) && isFile(override)) return override;
-  const name = IS_WIN ? `${base}.exe` : base;
-  const pathVar = process.env.PATH ?? process.env.Path ?? "";
-  const here = process.cwd();
-  for (const entry of pathVar.split(delimiter)) {
-    const dir = entry.trim().replace(/^"(.*)"$/, "$1");
-    if (!dir || !isAbsolute(dir) || sameDir(dir, here)) continue;
-    const candidate = join2(dir, name);
-    if (existsSync(candidate) && isFile(candidate)) return candidate;
-  }
-  return null;
-}
-function findGit() {
-  return findOnPath("git", process.env.GIT_PATH);
-}
-var resolved;
-function gitPath() {
-  if (resolved === void 0) resolved = findGit();
-  return resolved;
-}
-var SAFE_CONFIG = [
-  "-c",
-  "core.quotePath=false",
-  "-c",
-  "core.fsmonitor=false",
-  "-c",
-  "diff.external=",
-  "-c",
-  `core.hooksPath=${NULL_DEVICE}`
-];
-var STRIPPED_ENV = /* @__PURE__ */ new Set(["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"]);
-function buildEnv() {
-  const env = {};
-  for (const [k, v] of Object.entries(process.env)) {
-    const key = k.toUpperCase();
-    if (STRIPPED_ENV.has(key) || key === "GIT_OPTIONAL_LOCKS" || key === "LC_ALL" || key === "GIT_TERMINAL_PROMPT") continue;
-    env[k] = v;
-  }
-  env.GIT_TERMINAL_PROMPT = "0";
-  env.GIT_OPTIONAL_LOCKS = "0";
-  env.LC_ALL = "C";
-  return env;
-}
-function git(cwd, args, opts = {}) {
-  const exe = gitPath();
-  if (!exe) {
-    return Promise.resolve({ stdout: "", stderr: "git not found in PATH (or GIT_PATH invalid)", code: -1 });
-  }
-  if (sameDir(dirname(exe), cwd)) {
-    return Promise.resolve({ stdout: "", stderr: "git resolved inside the analysed repo: refused", code: -1 });
-  }
-  return new Promise((resolvePromise) => {
-    const child = execFile(
-      exe,
-      [...SAFE_CONFIG, ...args],
-      {
-        cwd,
-        maxBuffer: MAX_BUFFER,
-        timeout: opts.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-        env: { ...buildEnv(), ...opts.env },
-        encoding: "utf8",
-        windowsHide: true
-      },
-      (error62, stdout, stderr) => {
-        if (!error62) {
-          resolvePromise({ stdout, stderr, code: 0 });
-        } else if (typeof error62.code === "number") {
-          resolvePromise({ stdout, stderr, code: error62.code });
-        } else {
-          resolvePromise({ stdout, stderr: `${stderr}${error62.message}`, code: -1 });
-        }
-      }
-    );
-    if (opts.input !== void 0) {
-      child.stdin?.on("error", () => void 0);
-      child.stdin?.end(opts.input);
-    }
-  });
-}
-function gitLines(cwd, args, onLine, timeoutMs2) {
-  const exe = gitPath();
-  if (!exe) return Promise.resolve({ stdout: "", stderr: "git not found in PATH (or GIT_PATH invalid)", code: -1 });
-  if (sameDir(dirname(exe), cwd)) return Promise.resolve({ stdout: "", stderr: "git resolved inside the analysed repo: refused", code: -1 });
-  return new Promise((done) => {
-    const child = spawn(exe, [...SAFE_CONFIG, ...args], { cwd, env: buildEnv(), windowsHide: true, stdio: ["ignore", "pipe", "pipe"], timeout: timeoutMs2 });
-    let stderr = "";
-    child.stderr.setEncoding("utf8").on("data", (d) => {
-      stderr = (stderr + d).slice(-4e3);
-    });
-    const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
-    lines.on("line", onLine);
-    const closed = new Promise((r) => lines.once("close", r));
-    child.on("error", (e) => done({ stdout: "", stderr: e.message, code: -1 }));
-    child.on("close", (code, signal) => {
-      void closed.then(() => done({ stdout: "", stderr, code: signal || code === null ? -1 : code }));
-    });
-  });
-}
 
 // mcp/workflow-gate/src/secrets.ts
 var SECRET_ENV = /* @__PURE__ */ new Set(["GITLAB_TOKEN", "JIRA_API_TOKEN", "JIRA_EMAIL"]);
@@ -36979,17 +36863,748 @@ function redact(text, extra = []) {
   return maskPatterns(CONTEXT_MASKS.reduce((out, [re, to]) => out.replace(re, to), known));
 }
 
+// mcp/workflow-gate/src/shield.ts
+import { createHash } from "node:crypto";
+import { existsSync, lstatSync as lstatSync2, mkdirSync, readdirSync, readFileSync as readFileSync2, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, dirname, isAbsolute, join as join2, parse as parse3, relative, resolve } from "node:path";
+var NULL_DEVICE = process.platform === "win32" ? "NUL" : "/dev/null";
+var SAFE_CONFIG = [
+  "core.quotePath=false",
+  // Empty, not "false": before git 2.36 the value is a program path, and "false" ran /usr/bin/false.
+  "core.fsmonitor=",
+  `core.hooksPath=${NULL_DEVICE}`,
+  "diff.external=",
+  "core.askPass=",
+  "log.showSignature=false",
+  `gpg.program=${NULL_DEVICE}`,
+  `gpg.ssh.program=${NULL_DEVICE}`,
+  `gpg.x509.program=${NULL_DEVICE}`,
+  "gpg.ssh.defaultKeyCommand=",
+  "submodule.recurse=false",
+  "fetch.recurseSubmodules=false",
+  "protocol.allow=never",
+  "protocol.https.allow=always",
+  "protocol.http.allow=always",
+  "protocol.ssh.allow=always",
+  "protocol.git.allow=always",
+  "protocol.file.allow=always",
+  "gc.auto=0",
+  "maintenance.auto=false"
+].flatMap((kv) => ["-c", kv]);
+function shieldEnv() {
+  return {
+    GIT_ALLOW_PROTOCOL: "https:http:ssh:git:file",
+    GIT_PROTOCOL_FROM_USER: "0",
+    GIT_NO_LAZY_FETCH: "1",
+    // `refs/replace` would make git show other content than a commit holds.
+    GIT_NO_REPLACE_OBJECTS: "1",
+    ...process.env.PROOFBENCH_LFS_SMUDGE === "1" ? {} : { GIT_LFS_SKIP_SMUDGE: "1" }
+  };
+}
+var NO_DRIVERS = ["--no-ext-diff", "--no-textconv"];
+var INSERTED = {
+  diff: [...NO_DRIVERS, "--ignore-submodules=all"],
+  "diff-index": [...NO_DRIVERS, "--ignore-submodules=all"],
+  "diff-files": [...NO_DRIVERS, "--ignore-submodules=all"],
+  "diff-tree": NO_DRIVERS,
+  show: NO_DRIVERS,
+  log: NO_DRIVERS,
+  blame: ["--no-textconv"],
+  grep: ["--no-textconv"],
+  status: ["--ignore-submodules=all"]
+};
+var WRITES_FILES = /* @__PURE__ */ new Set(["clone", "worktree", "checkout", "switch", "reset", "restore", "bisect", "clean", "stash", "read-tree", "status", "diff", "diff-index", "diff-files", "add", "update-index", "checkout-index", "describe", "blame", "hash-object"]);
+var REVIEWED = /* @__PURE__ */ new Set([
+  ...Object.keys(INSERTED),
+  ...WRITES_FILES,
+  "rev-parse",
+  "rev-list",
+  "merge-base",
+  "for-each-ref",
+  "symbolic-ref",
+  "show-ref",
+  "tag",
+  "branch",
+  "remote",
+  "config",
+  "ls-tree",
+  "ls-files",
+  "cat-file",
+  "patch-id",
+  "name-rev",
+  "describe",
+  "hash-object",
+  "var",
+  "fetch",
+  "clone",
+  // Used by the tests to build repositories: no program to start once hooks are off and signing cannot run.
+  "update-ref",
+  "commit",
+  "--version"
+]);
+var CALLER_CONFIG_RE = /^versionsort\.(suffix|prereleaseSuffix)=[^\n]*$/i;
+var FILTER_OPTIONS_RE = /^--(filters|textconv)(=|$)/;
+function shieldArgs(args) {
+  const leading = [];
+  let i = 0;
+  while (args[i] === "-c") {
+    const kv = args[i + 1] ?? "";
+    if (!CALLER_CONFIG_RE.test(kv)) throw new Error(`git -c refused in front of the subcommand: ${JSON.stringify(kv)}`);
+    leading.push("-c", kv);
+    i += 2;
+  }
+  const [sub, ...rest] = args.slice(i);
+  if (sub === void 0 || !REVIEWED.has(sub)) throw new Error(`git subcommand not reviewed by the shield: ${JSON.stringify(sub ?? "")}`);
+  if ((sub === "cat-file" || sub === "ls-files") && rest.some((a) => FILTER_OPTIONS_RE.test(a))) throw new Error(`git ${sub} with a filter option: refused`);
+  return [...leading, ...SAFE_CONFIG, sub, ...INSERTED[sub] ?? [], ...rest];
+}
+var subcommandOf = (args) => args.find((a, i) => a !== "-c" && args[i - 1] !== "-c");
+var writesFiles = (args) => WRITES_FILES.has(subcommandOf(args) ?? "");
+var isFetch = (args) => subcommandOf(args) === "fetch";
+var FILTER_NAME_RE = /^[^\n\0]+$/;
+var LFS_COMMAND_RE = /^git-lfs (smudge|clean|filter-process)( --skip)?( -- %f)?$/;
+var LFS_PROGRAM_RE = /^lfs\.(customtransfer\..+|standalonetransferagent|extension\..+)$/i;
+var FETCH_KEY_RE = /^(credential(\..+)?\.helper|core\.(sshcommand|gitproxy|alternaterefscommand)|remote\..+\.(uploadpack|receivepack|vcs|proxy)|http(\..+)?\.(proxy|sslcainfo|sslcapath|proxysslcainfo)|url\..+\.(insteadof|pushinsteadof))$/i;
+var TLS_OFF_RE = /^http(\..+)?\.sslverify$/i;
+var PARTIAL_CLONE_RE = /^(extensions\.partialclone|remote\..+\.(promisor|partialclonefilter))$/i;
+async function listConfig(cwd, raw2) {
+  const r = await raw2(cwd, ["config", "-z", "--includes", "--list", "--show-origin", "--show-scope"]);
+  if (r.code !== 0) throw new Error(`git config --show-scope failed (git 2.26 or later is needed): ${r.stderr.trim()}`);
+  const parts = r.stdout.split("\0");
+  const out = [];
+  for (let i = 0; i + 2 < parts.length; i += 3) {
+    const entry = parts[i + 2];
+    const nl = entry.indexOf("\n");
+    out.push({ scope: parts[i], origin: parts[i + 1], key: nl < 0 ? entry : entry.slice(0, nl), value: nl < 0 ? "" : entry.slice(nl + 1) });
+  }
+  return out;
+}
+var fileCache = /* @__PURE__ */ new Map();
+function expandPath(p, from) {
+  if (p.startsWith("~/")) return join2(homedir(), p.slice(2));
+  if (p.startsWith("~")) throw new Error(`git include of another user's folder, not read by the shield: refused (${p}, in ${from})`);
+  if (p.startsWith("%(")) throw new Error(`git include relative to git's installation (${p}, in ${from}), not read by the shield: refused`);
+  return isAbsolute(p) ? p : resolve(dirname(from), p);
+}
+var ALONE = { GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: NULL_DEVICE };
+function isConfigFile(file2) {
+  const st = statSync(file2, { throwIfNoEntry: false });
+  if (!st) return false;
+  if (!st.isFile()) throw new Error(`git config file that is not a regular file: refused (${file2})`);
+  return true;
+}
+async function readConfigFile(file2, raw2) {
+  if (!isConfigFile(file2)) return { includes: [], filters: [] };
+  const text = readFileSync2(file2, "utf8");
+  const hash2 = createHash("sha256").update(text).digest("hex");
+  const hit = fileCache.get(file2);
+  if (hit?.hash === hash2) return hit;
+  const where = parse3(resolve(file2)).root;
+  const ask = async (args) => {
+    const r = await raw2(where, ["config", "--file", file2, "-z", ...args], ALONE);
+    if (r.code !== 0 && r.code !== 1) throw new Error(`git could not read the config file ${file2}: refused (${r.stderr.trim()})`);
+    return r.stdout.split("\0").filter(Boolean);
+  };
+  const includes = (await ask(["--get-regexp", "^include(if\\..*)?\\.path$"])).map((e) => expandPath(e.slice(e.indexOf("\n") + 1), file2));
+  const filters = (await ask(["--name-only", "--get-regexp", "^filter\\."])).map((k) => k.split(".").slice(1, -1).join("."));
+  const value = { hash: hash2, includes, filters };
+  fileCache.set(file2, value);
+  return value;
+}
+async function includedFilters(files, raw2) {
+  const seen = /* @__PURE__ */ new Set();
+  const names = [];
+  const visit2 = async (file2, depth) => {
+    if (seen.has(file2) || depth > 10) return;
+    seen.add(file2);
+    const f = await readConfigFile(file2, raw2);
+    names.push(...f.filters);
+    for (const next of f.includes) await visit2(next, depth + 1);
+  };
+  for (const file2 of files) await visit2(file2, 0);
+  return { names, visited: [...seen] };
+}
+function stampOf(files) {
+  const hash2 = createHash("sha256");
+  for (const [k, v] of Object.entries(process.env).filter(([k2]) => k2.toUpperCase().startsWith("GIT_")).sort()) hash2.update(`${k}=${v}\0`);
+  for (const file2 of files) {
+    let content;
+    const st = statSync(file2, { throwIfNoEntry: false });
+    if (!st) content = "\0missing";
+    else if (!st.isFile()) content = `\0special ${st.mode} ${st.ino}`;
+    else content = readFileSync2(file2);
+    hash2.update(file2).update("\0").update(content).update("\0");
+  }
+  return hash2.digest("hex");
+}
+function gitFoldersOf(cwd) {
+  for (let d = resolve(cwd); ; d = dirname(d)) {
+    const dotgit = join2(d, ".git");
+    const st = statSync(dotgit, { throwIfNoEntry: false });
+    let own2;
+    if (st?.isDirectory() && statSync(join2(dotgit, "HEAD"), { throwIfNoEntry: false })) own2 = dotgit;
+    else if (st?.isFile()) {
+      const m = /^gitdir: (.+)$/m.exec(readFileSync2(dotgit, "utf8"));
+      if (m) own2 = resolve(d, m[1].trim());
+    }
+    if (own2) {
+      const commondir = join2(own2, "commondir");
+      const common = statSync(commondir, { throwIfNoEntry: false })?.isFile() ? resolve(own2, readFileSync2(commondir, "utf8").trim()) : own2;
+      return { own: own2, common };
+    }
+    if (dirname(d) === d) return null;
+  }
+}
+async function configFiles(cwd, raw2) {
+  const dirs = gitFoldersOf(cwd);
+  const repo = dirs ? [join2(dirs.common, "config"), join2(dirs.common, "config.worktree"), join2(dirs.own, "config.worktree")] : [];
+  return includedFilters([.../* @__PURE__ */ new Set([...configCandidates(), ...repo])], raw2);
+}
+var inspections = /* @__PURE__ */ new Map();
+function configCandidates() {
+  const home = homedir();
+  const xdg = process.env.XDG_CONFIG_HOME || join2(home, ".config");
+  return [join2(home, ".gitconfig"), join2(xdg, "git", "config"), "/etc/gitconfig", process.env.GIT_CONFIG_GLOBAL ?? "", process.env.GIT_CONFIG_SYSTEM ?? ""].filter(Boolean);
+}
+async function inspect(cwd, raw2, fresh = false) {
+  const hit = inspections.get(cwd);
+  if (!fresh && hit && stampOf(hit.files) === hit.stamp) return hit.result;
+  const included = await configFiles(cwd, raw2);
+  const dirs = await raw2(cwd, ["rev-parse", "--git-common-dir", "--git-dir", "--show-toplevel"]);
+  const [common, own2, top] = dirs.code === 0 ? dirs.stdout.trim().split("\n").map((d) => resolve(cwd, d)) : [];
+  const configs = common && own2 ? [join2(common, "config"), join2(common, "config.worktree"), join2(own2, "config.worktree")] : [];
+  const layout = common && own2 ? [join2(own2, "HEAD"), join2(own2, "commondir"), join2(own2, "gitdir"), ...top ? [join2(top, ".git")] : []] : [];
+  const before = stampOf([...configCandidates(), ...configs, ...layout]);
+  const entries2 = await listConfig(cwd, raw2);
+  const own_ = (e) => e.scope === "local" || e.scope === "worktree";
+  const origins = [...new Set(entries2.filter((e) => e.origin.startsWith("file:")).map((e) => resolve(cwd, e.origin.slice(5))))];
+  const more = await includedFilters(origins.filter((o) => !included.visited.includes(o)), raw2);
+  const filterEntries = entries2.filter((e) => /^filter\./i.test(e.key));
+  const names = /* @__PURE__ */ new Set([...filterEntries.map((e) => e.key.split(".").slice(1, -1).join(".")), ...included.names, ...more.names]);
+  const fetchBlockers = entries2.filter((e) => own_(e) && (e.value.trim() !== "" && FETCH_KEY_RE.test(e.key) || TLS_OFF_RE.test(e.key) && /^(false|0|no|off)$/i.test(e.value.trim()))).map((e) => e.key);
+  const lfsTrusted = fetchBlockers.length === 0 && filterEntries.filter((e) => /^filter\.lfs\./i.test(e.key)).every((e) => !own_(e) && (!/\.(smudge|clean|process)$/i.test(e.key) || LFS_COMMAND_RE.test(e.value.trim()))) && !entries2.some((e) => own_(e) && LFS_PROGRAM_RE.test(e.key));
+  const overrides = [];
+  for (const name of names) {
+    if (!FILTER_NAME_RE.test(name)) throw new Error(`Git filter with a refused name: ${JSON.stringify(name)}`);
+    if (name === "lfs" && lfsTrusted) continue;
+    overrides.push([`filter.${name}.clean`, ""], [`filter.${name}.smudge`, ""], [`filter.${name}.process`, ""], [`filter.${name}.required`, "false"]);
+  }
+  const result = {
+    overrides,
+    fetchBlockers,
+    partialClone: entries2.some((e) => PARTIAL_CLONE_RE.test(e.key) && !/^(false|0|no|off)?$/i.test(e.value.trim()))
+  };
+  const files = [.../* @__PURE__ */ new Set([...configCandidates(), ...configs, ...layout, ...origins, ...included.visited, ...more.visited])].sort();
+  const now = stampOf(files);
+  if (stampOf([...configCandidates(), ...configs, ...layout]) === before) inspections.set(cwd, { files, stamp: now, result });
+  else inspections.delete(cwd);
+  return result;
+}
+var NO_INSPECTION = /* @__PURE__ */ new Set(["config", "--version", "var"]);
+async function prepareCall(cwd, args, raw2) {
+  const argv = shieldArgs(args);
+  const env = copyEnv(cwd);
+  if (NO_INSPECTION.has(subcommandOf(args) ?? "")) return { argv, overrides: [], env };
+  const seen = await inspect(cwd, raw2, writesFiles(args) || isFetch(args));
+  if (seen.partialClone) throw new Error("partial clone: refused, reading an object could fetch it with the repository's own transport settings. Use a full clone.");
+  if (isFetch(args) && seen.fetchBlockers.length > 0) throw new Error(`fetch refused: the repository's own config names a program or a proxy for it, or turns TLS checks off (${seen.fetchBlockers.join(", ")}). Only your global config may.`);
+  return { argv, overrides: writesFiles(args) ? seen.overrides : [], env };
+}
+async function isolatedCopy(repo, path, sha, run2) {
+  const r = await run2(dirname(path), ["clone", "--quiet", "--no-checkout", "--shared", "--", repo, path]);
+  if (r.code !== 0) throw new Error(`Cannot create the copy: ${r.stderr.trim()}`);
+  madeCopies.add(resolve(path));
+  writeFileSync(join2(path, ".git", COPY_MARKER), resolve(path), { flag: "wx", mode: 384 });
+  await refreshCopyRefs(repo, path, run2);
+  const c = await run2(path, ["checkout", "--quiet", "--detach", sha]);
+  if (c.code !== 0) throw new Error(`Cannot check out the copy: ${c.stderr.trim()}`);
+}
+var COPY_MARKER = "proofbench-copy";
+var madeCopies = /* @__PURE__ */ new Set();
+function forgetCopy(path) {
+  madeCopies.delete(resolve(path));
+}
+function copyEnv(cwd) {
+  const path = resolve(cwd);
+  if (!madeCopies.has(path)) return {};
+  const dotgit = join2(path, ".git");
+  const st = lstatSync2(dotgit, { throwIfNoEntry: false });
+  if (!st?.isDirectory() || realpathSync(dotgit) !== join2(realpathSync(path), ".git")) {
+    throw new Error(`The tested code replaced the copy's git folder (${dotgit}): refused, nothing is run there.`);
+  }
+  return { GIT_DIR: dotgit, GIT_WORK_TREE: path };
+}
+async function refreshCopyRefs(repo, path, run2) {
+  const r = await run2(path, ["fetch", "--quiet", "--no-tags", "--update-head-ok", repo, "+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*", "+refs/remotes/*:refs/remotes/*"]);
+  if (r.code !== 0) throw new Error(`Cannot copy the references: ${r.stderr.trim()}`);
+}
+var GIT_CONFIG_RE = /^GIT_CONFIG_(COUNT|KEY_\d+|VALUE_\d+)$/;
+function withConfig(env, keys) {
+  if (keys.length === 0) return env;
+  const count = Number(env.GIT_CONFIG_COUNT ?? "0");
+  const base = Number.isSafeInteger(count) && count >= 0 ? count : 0;
+  const out = Object.fromEntries(Object.entries(env).filter(([k]) => !GIT_CONFIG_RE.test(k) || /^GIT_CONFIG_(KEY|VALUE)_(\d+)$/.test(k) && Number(k.split("_").at(-1)) < base));
+  keys.forEach(([key, value], i) => {
+    out[`GIT_CONFIG_KEY_${base + i}`] = key;
+    out[`GIT_CONFIG_VALUE_${base + i}`] = value;
+  });
+  out.GIT_CONFIG_COUNT = String(base + keys.length);
+  return out;
+}
+var GIT_MAY_CHANGE = /* @__PURE__ */ new Set([
+  "objects",
+  "refs",
+  "logs",
+  "packed-refs",
+  "index",
+  "HEAD",
+  "ORIG_HEAD",
+  "FETCH_HEAD",
+  "MERGE_HEAD",
+  "MERGE_MSG",
+  "MERGE_MODE",
+  "MERGE_RR",
+  "CHERRY_PICK_HEAD",
+  "REVERT_HEAD",
+  "AUTO_MERGE",
+  "SQUASH_MSG",
+  "COMMIT_EDITMSG",
+  "rr-cache",
+  "shallow",
+  "gc.pid",
+  "gc.log",
+  "lfs",
+  "annex",
+  // Folders of other git folders, recorded as places of their own.
+  "worktrees",
+  "modules"
+]);
+var gitMayChange = (name) => GIT_MAY_CHANGE.has(name) || /^(BISECT_|NOTES_MERGE_|sharedindex\.|fsmonitor--daemon)/.test(name) || ["REBASE_HEAD", "MERGE_AUTOSTASH"].includes(name) || name.endsWith(".lock");
+var WATCHED_INSIDE = [join2("objects", "info", "alternates"), join2("objects", "info", "http-alternates"), join2("refs", "replace")];
+var GIT_FOLDER_LISTS = ["modules", "worktrees"];
+var MAX_KEPT_BYTES = 8 * 1024 * 1024;
+function entryAt(p, depth = 0) {
+  const st = lstatSync2(p, { throwIfNoEntry: false });
+  if (!st) return null;
+  if (st.isSymbolicLink()) return { kind: "link", target: readlinkSync(p) };
+  if (st.isFile()) return { kind: "file", data: st.size > MAX_KEPT_BYTES ? null : readFileSync2(p), mode: st.mode, size: st.size, mtimeMs: st.mtimeMs };
+  if (st.isDirectory()) return { kind: "dir", children: new Map(depth > 64 ? [] : readdirSync(p).map((n) => [n, entryAt(join2(p, n), depth + 1)])) };
+  return { kind: "other" };
+}
+function sameEntry(a, b) {
+  if (a === null || b === null) return a === b;
+  if (a.kind !== b.kind) return false;
+  if (a.kind === "file" && b.kind === "file") {
+    if (a.data === null || b.data === null) return a.mode === b.mode && a.size === b.size && a.mtimeMs === b.mtimeMs;
+    return a.mode === b.mode && a.data.equals(b.data);
+  }
+  if (a.kind === "link" && b.kind === "link") return a.target === b.target;
+  if (a.kind === "dir" && b.kind === "dir") {
+    return [.../* @__PURE__ */ new Set([...a.children.keys(), ...b.children.keys()])].every((n) => sameEntry(a.children.get(n) ?? null, b.children.get(n) ?? null));
+  }
+  return true;
+}
+function putEntry(p, e) {
+  if (e?.kind === "file" && e.data === null) throw new Error(`The tested code changed ${p}, too large to have been kept: it was not put back. Check it.`);
+  rmSync(p, { recursive: true, force: true });
+  if (e === null || e.kind === "other") return;
+  if (e.kind === "file") writeFileSync(p, e.data, { mode: e.mode, flag: "wx" });
+  else if (e.kind === "link") symlinkSync(e.target, p);
+  else {
+    mkdirSync(p);
+    for (const [name, child] of e.children) putEntry(join2(p, name), child);
+  }
+}
+function isFolder(p, dev, ino) {
+  const st = lstatSync2(p, { throwIfNoEntry: false });
+  return st !== void 0 && st.isDirectory() && st.dev === dev && st.ino === ino;
+}
+function namesIn(path, place) {
+  const all = place.names ?? (lstatSync2(path, { throwIfNoEntry: false })?.isDirectory() ? readdirSync(path) : []);
+  return all.filter((n) => !place.git || !gitMayChange(n));
+}
+function placeAt(path, name, opts = {}) {
+  const st = lstatSync2(path, { throwIfNoEntry: false });
+  const base = { path, name, git: opts.git === true, ...opts.names ? { names: opts.names } : {} };
+  if (!st) return { ...base, id: null, entries: /* @__PURE__ */ new Map() };
+  if (!st.isDirectory()) return null;
+  const place = { ...base, id: { dev: st.dev, ino: st.ino }, entries: new Map(namesIn(path, base).map((n) => [n, entryAt(join2(path, n))])) };
+  if (base.git) {
+    place.listed = Object.fromEntries(GIT_FOLDER_LISTS.map((d) => [d, lstatSync2(join2(path, d), { throwIfNoEntry: false })?.isDirectory() ? readdirSync(join2(path, d)) : []]));
+    for (const inside of WATCHED_INSIDE) place.entries.set(inside, entryAt(join2(path, inside)));
+  }
+  return place;
+}
+function moduleFolders(dir, at = "modules", depth = 0) {
+  if (depth > 5 || !lstatSync2(join2(dir, at), { throwIfNoEntry: false })?.isDirectory()) return [];
+  return readdirSync(join2(dir, at), { withFileTypes: true }).filter((d) => d.isDirectory()).flatMap((d) => {
+    const sub = join2(at, d.name);
+    return lstatSync2(join2(dir, sub, "config"), { throwIfNoEntry: false })?.isFile() ? [sub, ...moduleFolders(dir, join2(sub, "modules"), depth + 1)] : moduleFolders(dir, sub, depth + 1);
+  });
+}
+function labelFor(path, dir, tops) {
+  for (const base of [dir, ...tops]) {
+    const rel = relative(base, path);
+    if (!rel.startsWith("..") && !isAbsolute(rel)) return rel.split("\\").join("/");
+  }
+  return path.split("\\").join("/");
+}
+async function readGitControl(cwd, raw2) {
+  await configFiles(cwd, raw2);
+  const r = await raw2(cwd, ["rev-parse", "--git-common-dir", "--show-toplevel"]);
+  if (r.code !== 0) throw new Error(`git rev-parse failed: ${r.stderr}`.trim());
+  const [dir, top] = r.stdout.trim().split("\n").map((d) => resolve(cwd, d));
+  const gitFolders = [dir];
+  const worktrees = lstatSync2(join2(dir, "worktrees"), { throwIfNoEntry: false })?.isDirectory() ? readdirSync(join2(dir, "worktrees")).map((n) => join2(dir, "worktrees", n)) : [];
+  gitFolders.push(...worktrees, ...moduleFolders(dir).map((m) => join2(dir, m)));
+  const tops = [basename(dir) === ".git" ? dirname(dir) : null, ...worktrees.map((w) => {
+    try {
+      return dirname(resolve(w, readFileSync2(join2(w, "gitdir"), "utf8").trim()));
+    } catch {
+      return null;
+    }
+  })].filter((t) => t !== null);
+  const label = (p) => labelFor(p, dir, tops);
+  const places = gitFolders.map((g) => placeAt(g, label(g), { git: true }));
+  const gitlinks = (await raw2(cwd, ["ls-files", "-s", "-z"])).stdout.split("\0").filter((e) => e.startsWith("160000 "));
+  for (const entry of gitlinks) {
+    const nested = join2(top, entry.slice(entry.indexOf("	") + 1), ".git");
+    if (lstatSync2(nested, { throwIfNoEntry: false })?.isDirectory()) places.push(placeAt(nested, label(nested), { git: true }));
+  }
+  for (const g of gitFolders) {
+    for (const name of ["hooks", "info"]) {
+      const p = join2(g, name);
+      if (!lstatSync2(p, { throwIfNoEntry: false })?.isSymbolicLink()) continue;
+      const real = statSync(p, { throwIfNoEntry: false })?.isDirectory() ? realpathSync(p) : null;
+      if (real) places.push(placeAt(real, label(real)));
+    }
+  }
+  for (const t of /* @__PURE__ */ new Set([top, ...tops])) {
+    if (lstatSync2(join2(t, ".git"), { throwIfNoEntry: false })?.isFile()) places.push(placeAt(t, t === top ? "" : label(t), { names: [".git"] }));
+  }
+  const listed = (await raw2(cwd, ["config", "--show-scope", "--get-all", "core.hooksPath"])).stdout.split("\n").filter(Boolean);
+  const hooksPath = listed.map((l) => l.split("	")).filter(([scope]) => scope !== "command").at(-1)?.[1]?.trim() ?? "";
+  if (hooksPath) {
+    const ownCopy = basename(dir) === ".git" && dirname(dir) !== top ? top : null;
+    for (const t of new Set(tops)) {
+      if (t === ownCopy) continue;
+      const full = hooksPath.startsWith("~/") ? join2(homedir(), hooksPath.slice(2)) : resolve(t, hooksPath);
+      if (full === join2(dir, "hooks")) continue;
+      const real = existsSync(full) ? realpathSync(full) : full;
+      places.push(placeAt(real, label(real)));
+    }
+  }
+  const included = /* @__PURE__ */ new Set();
+  const walk = async (file2, depth) => {
+    if (depth > 10) return;
+    for (const next of (await readConfigFile(file2, raw2)).includes) {
+      if (included.has(next)) continue;
+      included.add(next);
+      await walk(next, depth + 1);
+    }
+  };
+  for (const g of gitFolders) for (const f of ["config", "config.worktree"]) await walk(join2(g, f), 0);
+  for (const file2 of included) {
+    const folder = existsSync(dirname(file2)) ? realpathSync(dirname(file2)) : dirname(file2);
+    places.push(placeAt(folder, label(folder), { names: [basename(file2)] }));
+  }
+  return { cwd, dir, places: places.filter((p) => p !== null) };
+}
+async function locate(before, raw2) {
+  const top = before.places[0].id;
+  if (isFolder(before.dir, top.dev, top.ino)) return [];
+  const same = lstatSync2(before.dir, { throwIfNoEntry: false });
+  if (same?.isDirectory()) return ["git folder replaced by another folder: put back into it"];
+  const found = await raw2(before.cwd, ["rev-parse", "--git-common-dir"]);
+  const moved = found.code === 0 ? resolve(before.cwd, found.stdout.trim()) : null;
+  const at = lstatSync2(before.dir, { throwIfNoEntry: false });
+  if (moved && moved !== before.dir && isFolder(moved, top.dev, top.ino) && !at?.isDirectory()) {
+    if (at) rmSync(before.dir, { force: true });
+    renameSync(moved, before.dir);
+    return [`git folder moved back from ${moved}`];
+  }
+  throw new Error(`The tested code replaced or moved the repository's git folder (${before.dir}): nothing was put back. Check it before running git there.`);
+}
+function putBack(p, label, old, changed) {
+  const now = entryAt(p);
+  if (sameEntry(now, old)) return;
+  if (now?.kind === "dir" && old?.kind === "dir") {
+    for (const n of [.../* @__PURE__ */ new Set([...now.children.keys(), ...old.children.keys()])].sort()) putBack(join2(p, n), `${label}/${n}`, old.children.get(n) ?? null, changed);
+    return;
+  }
+  changed.push(label);
+  putEntry(p, old);
+}
+async function restoreGitControl(before, raw2) {
+  const changed = await locate(before, raw2);
+  const errors = [];
+  const join22 = (a, b) => a ? `${a}/${b}` : b;
+  const attempt = (f) => {
+    try {
+      f();
+    } catch (e) {
+      errors.push(e.message);
+    }
+  };
+  for (const place of before.places) {
+    const st = lstatSync2(place.path, { throwIfNoEntry: false });
+    if (!place.id) {
+      if (!st) continue;
+      if (!st.isDirectory() || !place.names) {
+        changed.push(place.name);
+        attempt(() => rmSync(place.path, { recursive: true, force: true }));
+        continue;
+      }
+      for (const n of place.names) attempt(() => putBack(join2(place.path, n), join22(place.name, n), null, changed));
+      continue;
+    }
+    if (!st) continue;
+    if (!st.isDirectory()) {
+      changed.push(place.name || ".");
+      attempt(() => {
+        rmSync(place.path, { force: true });
+        mkdirSync(place.path);
+      });
+    }
+    for (const n of [.../* @__PURE__ */ new Set([...namesIn(place.path, place), ...place.entries.keys()])].sort()) {
+      attempt(() => putBack(join2(place.path, n), join22(place.name, n), place.entries.get(n) ?? null, changed));
+    }
+    for (const [folder, names] of Object.entries(place.listed ?? {})) {
+      const now = lstatSync2(join2(place.path, folder), { throwIfNoEntry: false })?.isDirectory() ? readdirSync(join2(place.path, folder)) : [];
+      for (const n of now.filter((x) => !names.includes(x))) {
+        changed.push(join22(place.name, `${folder}/${n}`));
+        attempt(() => rmSync(join2(place.path, folder, n), { recursive: true, force: true }));
+      }
+    }
+  }
+  if (errors.length > 0) throw new Error(errors.join("\n"));
+  return changed;
+}
+
+// mcp/workflow-gate/src/git.ts
+var MAX_BUFFER = 64 * 1024 * 1024;
+var DEFAULT_TIMEOUT_MS = 6e4;
+var IS_WIN = process.platform === "win32";
+function isFile(p) {
+  try {
+    return statSync2(p).isFile();
+  } catch {
+    return false;
+  }
+}
+function sameDir(a, b) {
+  const x = resolve2(a);
+  const y = resolve2(b);
+  return IS_WIN ? x.toLowerCase() === y.toLowerCase() : x === y;
+}
+function findOnPath(base, override) {
+  if (override && isAbsolute2(override) && isFile(override)) return override;
+  const name = IS_WIN ? `${base}.exe` : base;
+  const pathVar = process.env.PATH ?? process.env.Path ?? "";
+  const here = process.cwd();
+  for (const entry of pathVar.split(delimiter)) {
+    const dir = entry.trim().replace(/^"(.*)"$/, "$1");
+    if (!dir || !isAbsolute2(dir) || sameDir(dir, here)) continue;
+    const candidate = join3(dir, name);
+    if (existsSync2(candidate) && isFile(candidate)) return candidate;
+  }
+  return null;
+}
+function findGit() {
+  return findOnPath("git", process.env.GIT_PATH);
+}
+var resolved;
+function gitPath() {
+  if (resolved === void 0) resolved = findGit();
+  return resolved;
+}
+var STRIPPED_ENV = /* @__PURE__ */ new Set(["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"]);
+var GIT_CONFIG_RE2 = /^GIT_CONFIG_(COUNT|KEY_\d+|VALUE_\d+|PARAMETERS)$/;
+function gitEnv() {
+  const env = {};
+  for (const [k, v] of Object.entries(process.env)) {
+    const key = k.toUpperCase();
+    if (STRIPPED_ENV.has(key) || key === "GIT_OPTIONAL_LOCKS" || key === "LC_ALL" || key === "GIT_TERMINAL_PROMPT" || isSecretEnv(k, v) && !GIT_CONFIG_RE2.test(key)) continue;
+    env[k] = v;
+  }
+  for (const key of Object.keys(env).filter((k) => k.toUpperCase() === "PATH")) {
+    env[key] = (env[key] ?? "").split(delimiter).filter((d) => d.trim() !== "" && isAbsolute2(d.trim().replace(/^"(.*)"$/, "$1"))).join(delimiter);
+  }
+  env.GIT_TERMINAL_PROMPT = "0";
+  env.GIT_OPTIONAL_LOCKS = "0";
+  env.LC_ALL = "C";
+  return env;
+}
+function failed(stderr) {
+  return { stdout: "", stderr, code: -1 };
+}
+function gitFor(cwd) {
+  const exe = gitPath();
+  if (!exe) return failed("git not found in PATH (or GIT_PATH invalid)");
+  if (sameDir(dirname2(exe), cwd)) return failed("git resolved inside the analysed repo: refused");
+  return exe;
+}
+function execGit(exe, cwd, argv, env, opts) {
+  return new Promise((resolvePromise) => {
+    const child = execFile(
+      exe,
+      argv,
+      { cwd, maxBuffer: MAX_BUFFER, timeout: opts.timeoutMs ?? DEFAULT_TIMEOUT_MS, env, encoding: "utf8", windowsHide: true },
+      (error62, stdout, stderr) => {
+        if (!error62) {
+          resolvePromise({ stdout, stderr, code: 0 });
+        } else if (typeof error62.code === "number") {
+          resolvePromise({ stdout, stderr, code: error62.code });
+        } else {
+          resolvePromise({ stdout, stderr: `${stderr}${error62.message}`, code: -1 });
+        }
+      }
+    );
+    if (opts.input !== void 0) {
+      child.stdin?.on("error", () => void 0);
+      child.stdin?.end(opts.input);
+    }
+  });
+}
+var raw = (cwd, args, env = {}) => {
+  const exe = gitFor(cwd);
+  return typeof exe === "string" ? execGit(exe, cwd, shieldArgs(args), { ...gitEnv(), ...shieldEnv(), ...env }, {}) : Promise.resolve(exe);
+};
+async function prepare(cwd, args) {
+  const { argv, overrides, env } = await prepareCall(cwd, args, raw);
+  return { argv, env: withConfig({ ...gitEnv(), ...shieldEnv(), ...env }, overrides) };
+}
+async function git(cwd, args, opts = {}) {
+  const exe = gitFor(cwd);
+  if (typeof exe !== "string") return exe;
+  let call;
+  try {
+    call = await prepare(cwd, args);
+  } catch (e) {
+    return failed(e.message);
+  }
+  return execGit(exe, cwd, call.argv, call.env, opts);
+}
+var readControl = (cwd) => readGitControl(cwd, raw);
+var restoreControl = (control) => restoreGitControl(control, raw);
+async function gitLines(cwd, args, onLine, timeoutMs2) {
+  const exe = gitFor(cwd);
+  if (typeof exe !== "string") return exe;
+  let call;
+  try {
+    call = await prepare(cwd, args);
+  } catch (e) {
+    return failed(e.message);
+  }
+  return new Promise((done) => {
+    const child = spawn(exe, call.argv, { cwd, env: call.env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"], timeout: timeoutMs2 });
+    let stderr = "";
+    child.stderr.setEncoding("utf8").on("data", (d) => {
+      stderr = (stderr + d).slice(-4e3);
+    });
+    const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
+    lines.on("line", onLine);
+    const closed = new Promise((r) => lines.once("close", r));
+    child.on("error", (e) => done({ stdout: "", stderr: e.message, code: -1 }));
+    child.on("close", (code, signal) => {
+      void closed.then(() => done({ stdout: "", stderr, code: signal || code === null ? -1 : code }));
+    });
+  });
+}
+
+// mcp/workflow-gate/src/run.ts
+import { execFile as execFile2, spawn as spawn2 } from "node:child_process";
+import { join as join4 } from "node:path";
+var IS_WIN2 = process.platform === "win32";
+var MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
+var KILL_GRACE_MS = 3e3;
+function killTree(child) {
+  const pid = child.pid;
+  if (pid === void 0) return;
+  if (IS_WIN2) {
+    const taskkill = join4(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe");
+    execFile2(taskkill, ["/pid", String(pid), "/T", "/F"], { windowsHide: true }, () => void 0);
+    return;
+  }
+  try {
+    process.kill(-pid, "SIGKILL");
+  } catch {
+  }
+}
+function runProgram(file2, args, opts) {
+  return new Promise((done) => {
+    let timedOut = false;
+    let settled = false;
+    let failure2;
+    const out = [];
+    const err = [];
+    let size = 0;
+    const timers = [];
+    let child;
+    const settle2 = (result) => {
+      if (settled) return;
+      settled = true;
+      timers.forEach(clearTimeout);
+      if (!IS_WIN2) killTree(child);
+      done(result);
+    };
+    const text = (chunks) => Buffer.concat(chunks).toString("utf8");
+    try {
+      child = spawn2(file2, [...args], {
+        cwd: opts.cwd,
+        env: opts.env,
+        windowsHide: true,
+        windowsVerbatimArguments: opts.verbatim === true,
+        detached: !IS_WIN2,
+        stdio: ["pipe", "pipe", "pipe"]
+      });
+    } catch (e) {
+      done({ exitCode: null, failure: e.message, timedOut, stdout: "", stderr: "" });
+      return;
+    }
+    const collect = (into) => (chunk) => {
+      size += chunk.length;
+      if (size > MAX_OUTPUT_BYTES) {
+        failure2 ??= "output too long";
+        killTree(child);
+        return;
+      }
+      into.push(chunk);
+    };
+    child.stdout?.on("data", collect(out));
+    child.stderr?.on("data", collect(err));
+    child.stdin?.on("error", () => void 0);
+    child.stdin?.end();
+    child.on("error", (e) => settle2({ exitCode: null, failure: e.message, timedOut, stdout: text(out), stderr: text(err) }));
+    child.on("exit", () => {
+      if (!IS_WIN2) killTree(child);
+    });
+    child.on("close", (code, signal) => {
+      const stdout = text(out);
+      const stderr = text(err);
+      if (timedOut) settle2({ exitCode: null, failure: "timed out", timedOut, stdout, stderr });
+      else if (failure2) settle2({ exitCode: null, failure: failure2, timedOut, stdout, stderr });
+      else if (signal || code === null) settle2({ exitCode: null, failure: `signal ${signal ?? "unknown"}`, timedOut, stdout, stderr });
+      else settle2({ exitCode: code, timedOut, stdout, stderr });
+    });
+    timers.push(
+      setTimeout(() => {
+        timedOut = true;
+        killTree(child);
+        timers.push(setTimeout(() => settle2({ exitCode: null, failure: "forced stop", timedOut, stdout: "", stderr: "" }), KILL_GRACE_MS));
+      }, opts.limitMs)
+    );
+  });
+}
+
 // mcp/workflow-gate/src/exec.ts
 var DEFAULT_TIMEOUT_MS2 = 30 * 6e4;
-var MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 var OUTPUT_CAP = 2e4;
-var KILL_GRACE_MS = 3e3;
 var STRIPPED_ENV2 = /* @__PURE__ */ new Set(["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"]);
-var IS_WIN2 = process.platform === "win32";
 var SHELL_META_RE = /[&|<>^%!"\r\n]/;
 var BATCH_RE = /\.(bat|cmd)[\s.]*$/i;
 var STRICT_BATCH_RE = /\.(bat|cmd)$/i;
-var SHELLS = /* @__PURE__ */ new Set(["cmd", "powershell", "pwsh", "bash", "sh", "dash", "zsh", "ksh", "mksh", "fish", "csh", "tcsh", "ash", "busybox"]);
 function commandEnv() {
   return Object.fromEntries(
     Object.entries(process.env).filter(([k, v]) => !STRIPPED_ENV2.has(k.toUpperCase()) && !isSecretEnv(k, v))
@@ -37004,88 +37619,56 @@ function resolveBatch(command2, root) {
   for (const arg of command2) {
     if (SHELL_META_RE.test(arg)) refuse(`metacharacter in ${JSON.stringify(arg)}`);
   }
-  const real = realpathSync(root);
-  const full = resolve2(root, script);
-  const st = lstatSync2(full, { throwIfNoEntry: false });
+  const real = realpathSync2(root);
+  const full = resolve3(root, script);
+  const st = lstatSync3(full, { throwIfNoEntry: false });
   if (!st?.isFile() || st.isSymbolicLink()) refuse(`${JSON.stringify(script)} is not a file in the repo`);
-  const rel = relative(real, realpathSync(full));
-  if (rel === "" || rel.startsWith("..") || isAbsolute2(rel)) refuse(`${JSON.stringify(script)} is outside the repo`);
+  const rel = relative2(real, realpathSync2(full));
+  if (rel === "" || rel.startsWith("..") || isAbsolute3(rel)) refuse(`${JSON.stringify(script)} is outside the repo`);
   if (SHELL_META_RE.test(rel)) refuse(`metacharacter in ${JSON.stringify(rel)}`);
   const line = [`.\\${rel.split("/").join("\\")}`, ...command2.slice(1)].map((a) => `"${a}"`).join(" ");
-  const cmd = join3(process.env.SystemRoot ?? "C:\\Windows", "System32", "cmd.exe");
+  const cmd = join5(process.env.SystemRoot ?? "C:\\Windows", "System32", "cmd.exe");
   return { file: cmd, args: ["/d", "/s", "/c", `"${line}"`], verbatim: true };
-}
-function programBehindEnv(args) {
-  for (let i = 0; i < args.length; i++) {
-    const a = args[i];
-    if (a === "--") return args[i + 1];
-    if (a.startsWith("--")) {
-      if (/^--split-string(=|$)/.test(a)) return null;
-      if (/^--(unset|chdir)$/.test(a)) i++;
-      continue;
-    }
-    if (a.startsWith("-") && a.length > 1) {
-      const letters = a.slice(1);
-      for (let j = 0; j < letters.length; j++) {
-        const c = letters[j];
-        if (c === "S") return null;
-        if (c === "u" || c === "C" || c === "P") {
-          if (j === letters.length - 1) i++;
-          break;
-        }
-      }
-      continue;
-    }
-    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(a)) continue;
-    return a;
-  }
-  return void 0;
 }
 function resolveCommand(command2, root, platform = process.platform) {
   const [file2, ...args] = command2;
   if (!file2) refuse("empty command");
-  if (SHELLS.has(baseName(file2))) refuse(`no shell at the head of a command: ${JSON.stringify(file2)}`);
-  if (baseName(file2) === "env") {
-    const started = programBehindEnv(args);
-    if (started === null) refuse("env -S/--split-string refused: it rebuilds a command line from one argument");
-    if (started === void 0 || SHELLS.has(baseName(started))) refuse(`no shell at the head of a command, even behind env: ${JSON.stringify(started ?? "")}`);
-  }
   if (platform === "win32" && BATCH_RE.test(file2)) return resolveBatch(command2, root);
   return { file: file2, args, verbatim: false };
 }
 var baseName = (file2) => file2.split(/[\\/]/).at(-1)?.toLowerCase().replace(/[\s.]+$/, "").replace(/\.exe$/, "") ?? "";
 function isInsideLexically(path, root) {
-  const rel = relative(root, resolve2(root, path));
-  return rel !== "" && !rel.startsWith("..") && !isAbsolute2(rel);
+  const rel = relative2(root, resolve3(root, path));
+  return rel !== "" && !rel.startsWith("..") && !isAbsolute3(rel);
 }
 function insideRepo(path, root) {
-  const full = resolve2(root, path);
-  if (!existsSync2(full)) return false;
-  const rel = relative(realpathSync(root), realpathSync(full));
-  return rel !== "" && !rel.startsWith("..") && !isAbsolute2(rel);
+  const full = resolve3(root, path);
+  if (!existsSync3(full)) return false;
+  const rel = relative2(realpathSync2(root), realpathSync2(full));
+  return rel !== "" && !rel.startsWith("..") && !isAbsolute3(rel);
 }
 function checkNode(command2, root, allowMissing) {
-  const present = (path) => insideRepo(path, root) || allowMissing && !existsSync2(resolve2(root, path)) && isInsideLexically(path, root);
+  const present = (path) => insideRepo(path, root) || allowMissing && !existsSync3(resolve3(root, path)) && isInsideLexically(path, root);
   const [first, ...rest] = command2.slice(1);
   if (first === void 0) refuse("node without a repo script");
   if (first === "--test") {
     for (const path of rest) {
-      if (path.startsWith("-") || isAbsolute2(path) || !present(path)) refuse(`test path: ${JSON.stringify(path)}`);
+      if (path.startsWith("-") || isAbsolute3(path) || !present(path)) refuse(`test path: ${JSON.stringify(path)}`);
     }
     return;
   }
-  const notFile = existsSync2(resolve2(root, first)) && !lstatSync2(resolve2(root, first)).isFile();
+  const notFile = existsSync3(resolve3(root, first)) && !lstatSync3(resolve3(root, first)).isFile();
   if (first.startsWith("-") || !present(first) || notFile) refuse(`node requires a repo script first: ${JSON.stringify(first)}`);
 }
 function commandKey(command2, root) {
   const normal = command2.slice(1).map((arg) => {
-    const full = resolve2(root, arg);
-    return !arg.startsWith("-") && existsSync2(full) ? relative(realpathSync(root), realpathSync(full)) : arg;
+    const full = resolve3(root, arg);
+    return !arg.startsWith("-") && existsSync3(full) ? relative2(realpathSync2(root), realpathSync2(full)) : arg;
   });
   return JSON.stringify([baseName(command2[0]), ...normal]);
 }
 function checkResolvable(file2, root) {
-  const found = /[\\/]/.test(file2) ? existsSync2(resolve2(root, file2)) : findOnPath(file2.replace(/\.exe$/i, "")) !== null;
+  const found = /[\\/]/.test(file2) ? existsSync3(resolve3(root, file2)) : findOnPath(file2.replace(/\.exe$/i, "")) !== null;
   if (found) return;
   throw new Error(`Command not found: ${JSON.stringify(file2)}. On Windows, npm, npx and gradle are .cmd files outside the repo: call node with the tool's path, or gradlew.bat.`);
 }
@@ -37094,64 +37677,9 @@ function checkCommand(command2, root, allowMissing = false) {
   if (baseName(command2[0]) === "node") checkNode(command2, root, allowMissing);
   if (file2 === command2[0]) checkResolvable(file2, root);
 }
-function killTree(child) {
-  const pid = child.pid;
-  if (pid === void 0) return;
-  if (IS_WIN2) {
-    const taskkill = join3(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe");
-    execFile2(taskkill, ["/pid", String(pid), "/T", "/F"], { windowsHide: true }, () => void 0);
-    return;
-  }
-  try {
-    process.kill(-pid, "SIGKILL");
-  } catch {
-    child.kill("SIGKILL");
-  }
-}
-function resultOf(error62, stdout, stderr, timedOut) {
-  if (timedOut) return { exitCode: null, failure: "timed out", timedOut, stdout, stderr };
-  if (!error62) return { exitCode: 0, timedOut, stdout, stderr };
-  if (typeof error62.code === "number" && !error62.signal) return { exitCode: error62.code, timedOut, stdout, stderr };
-  return { exitCode: null, failure: error62.signal ? `signal ${error62.signal}` : error62.message, timedOut, stdout, stderr };
-}
 function runCommand(command2, cwd, limitMs) {
   const { file: file2, args, verbatim } = resolveCommand(command2, cwd);
-  return new Promise((done) => {
-    let timedOut = false;
-    let settled = false;
-    const timers = [];
-    const settle2 = (result) => {
-      if (settled) return;
-      settled = true;
-      timers.forEach(clearTimeout);
-      done(result);
-    };
-    const options = {
-      cwd,
-      env: commandEnv(),
-      windowsHide: true,
-      windowsVerbatimArguments: verbatim,
-      // `detached` creates the process group that killTree targets outside Windows.
-      detached: !IS_WIN2,
-      maxBuffer: MAX_OUTPUT_BYTES,
-      encoding: "utf8"
-    };
-    let child;
-    try {
-      child = execFile2(file2, args, options, (error62, stdout, stderr) => settle2(resultOf(error62, stdout, stderr, timedOut)));
-    } catch (e) {
-      settle2({ exitCode: null, failure: e.message, timedOut, stdout: "", stderr: "" });
-      return;
-    }
-    child.stdin?.end();
-    timers.push(
-      setTimeout(() => {
-        timedOut = true;
-        killTree(child);
-        timers.push(setTimeout(() => settle2({ exitCode: null, failure: "forced stop", timedOut, stdout: "", stderr: "" }), KILL_GRACE_MS));
-      }, limitMs)
-    );
-  });
+  return runProgram(file2, args, { cwd, env: commandEnv(), limitMs, verbatim });
 }
 function storedOutput(text, cap = OUTPUT_CAP) {
   const clean = redact(text);
@@ -37159,26 +37687,57 @@ function storedOutput(text, cap = OUTPUT_CAP) {
 ${clean.slice(-cap)}` : clean;
 }
 
+// mcp/workflow-gate/src/guard.ts
+import { createHash as createHash2 } from "node:crypto";
+import { appendFileSync, chmodSync, existsSync as existsSync4, mkdirSync as mkdirSync2, statSync as statSync3 } from "node:fs";
+import { homedir as homedir2 } from "node:os";
+import { dirname as dirname3, join as join6 } from "node:path";
+function stopFile() {
+  return process.env.PROOFBENCH_STOP_FILE || join6(homedir2(), ".proofbench", "STOP");
+}
+function auditFile() {
+  return process.env.PROOFBENCH_AUDIT_FILE || join6(homedir2(), ".proofbench", "audit.log");
+}
+var last = /* @__PURE__ */ new Map();
+function guard(server, action, detail) {
+  const stop = stopFile();
+  if (existsSync4(stop)) throw new Error(`Proofbench stopped by ${stop}: nothing runs while that file exists. Delete it to resume.`);
+  const file2 = auditFile();
+  const before = last.get(file2);
+  const line = JSON.stringify({ at: (/* @__PURE__ */ new Date()).toISOString(), server, pid: process.pid, seq: (before?.seq ?? 0) + 1, action, detail, prev: before?.hash ?? null });
+  mkdirSync2(dirname3(file2), { recursive: true, mode: 448 });
+  appendFileSync(file2, `${line}
+`, { encoding: "utf8", mode: 384 });
+  if (!before && process.platform !== "win32") chmodSync(file2, 384);
+  last.set(file2, { hash: createHash2("sha256").update(line).digest("hex"), seq: (before?.seq ?? 0) + 1 });
+}
+function assertOwnFile(path, what) {
+  if (process.platform === "win32" || !existsSync4(path)) return;
+  const st = statSync3(path);
+  if ((st.mode & 18) !== 0) throw new Error(`${what} is writable by other users: refused (${path}). Run chmod 600 on it.`);
+  if (typeof process.getuid === "function" && st.uid !== process.getuid()) throw new Error(`${what} belongs to another user: refused (${path}).`);
+}
+
 // mcp/workflow-gate/src/gate.ts
 var REDACTED2 = "[masked]";
 var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function defaultGatesDir() {
-  return join4(homedir(), ".proofbench", "gates");
+  return join7(homedir3(), ".proofbench", "gates");
 }
 function fileFor(id, root) {
   if (!UUID_RE.test(id)) throw new Error(`Invalid gate id: ${JSON.stringify(id)}`);
-  return join4(root, `${id}.json`);
+  return join7(root, `${id}.json`);
 }
 var sealed = /* @__PURE__ */ new Map();
-var fingerprint = (text) => createHash("sha256").update(text).digest("hex");
+var fingerprint = (text) => createHash3("sha256").update(text).digest("hex");
 function saveGate(gate, root = defaultGatesDir()) {
   const file2 = fileFor(gate.id, root);
-  mkdirSync(root, { recursive: true, mode: 448 });
-  if (process.platform !== "win32") chmodSync(root, 448);
+  mkdirSync3(root, { recursive: true, mode: 448 });
+  if (process.platform !== "win32") chmodSync2(root, 448);
   const text = JSON.stringify(gate, null, 2);
   const tmp = `${file2}.${process.pid}.${randomUUID()}.tmp`;
-  writeFileSync(tmp, text, { encoding: "utf8", mode: 384 });
-  renameSync(tmp, file2);
+  writeFileSync2(tmp, text, { encoding: "utf8", mode: 384 });
+  renameSync2(tmp, file2);
   sealed.set(gate.id.toLowerCase(), fingerprint(text));
 }
 function readGateFile(id, root) {
@@ -37186,7 +37745,7 @@ function readGateFile(id, root) {
   let text;
   let gate;
   try {
-    text = readFileSync2(file2, "utf8");
+    text = readFileSync3(file2, "utf8");
     gate = JSON.parse(text);
   } catch (e) {
     if (e.code === "ENOENT") throw new Error(`Gate not found: ${id}`);
@@ -37204,8 +37763,8 @@ function loadGate(id, root = defaultGatesDir()) {
 }
 var DAY_MS = 24 * 36e5;
 function otherGates(gate, root = defaultGatesDir()) {
-  mkdirSync(root, { recursive: true, mode: 448 });
-  const names = readdirSync(root, { withFileTypes: true }).filter((d) => d.isFile() && d.name.endsWith(".json"));
+  mkdirSync3(root, { recursive: true, mode: 448 });
+  const names = readdirSync2(root, { withFileTypes: true }).filter((d) => d.isFile() && d.name.endsWith(".json"));
   const others = [];
   for (const { name } of names) {
     try {
@@ -37219,11 +37778,11 @@ function otherGates(gate, root = defaultGatesDir()) {
   }
   return others;
 }
-function checkRelative(raw, name) {
-  const path = raw.replaceAll("\\", "/");
+function checkRelative(raw2, name) {
+  const path = raw2.replaceAll("\\", "/");
   const parts = path.split("/");
   const bad = path === "" || path.startsWith("/") || path.startsWith(":") || /^[A-Za-z]:/.test(path) || path.includes("\0") || parts.some((p) => p === ".." || p === "." || p === "" || p.toLowerCase() === ".git");
-  if (bad) throw new Error(`${name} refused (must be repo-relative, without ".."): ${JSON.stringify(raw)}`);
+  if (bad) throw new Error(`${name} refused (must be repo-relative, without ".."): ${JSON.stringify(raw2)}`);
   return path;
 }
 function stepOf(gate, id) {
@@ -37231,13 +37790,13 @@ function stepOf(gate, id) {
   if (!step) throw new Error(`Unknown step for ${gate.workflow}: ${JSON.stringify(id)}`);
   return step;
 }
-async function gitOut(repo, args, opts = {}) {
-  const r = await git(repo, args, opts);
+async function gitOut(repo, args) {
+  const r = await git(repo, args);
   if (r.code !== 0) throw new Error(`git ${args[0]} failed: ${r.stderr.trim()}`);
   return r.stdout;
 }
 function hashUntracked(paths, read) {
-  const hash2 = createHash("sha256");
+  const hash2 = createHash3("sha256");
   for (const path of paths) {
     const bytes = read(path);
     hash2.update(path).update("\0").update(String(bytes.length)).update("\0").update(bytes).update("\0");
@@ -37245,41 +37804,26 @@ function hashUntracked(paths, read) {
   return hash2.digest("hex");
 }
 function readUntracked(repo, path) {
-  const full = join4(repo, path);
-  const st = lstatSync3(full, { throwIfNoEntry: false });
-  if (st?.isSymbolicLink()) return Buffer.from(readlinkSync(full));
-  return st?.isFile() ? readFileSync2(full) : Buffer.alloc(0);
+  const full = join7(repo, path);
+  const st = lstatSync4(full, { throwIfNoEntry: false });
+  if (st?.isSymbolicLink()) return Buffer.from(readlinkSync2(full));
+  return st?.isFile() ? readFileSync3(full) : Buffer.alloc(0);
 }
 function expandNested(repo, path) {
   if (!path.endsWith("/")) return [path];
-  return readdirSync(join4(repo, path), { withFileTypes: true }).filter((d) => d.name !== ".git").flatMap((d) => expandNested(repo, `${path}${d.name}${d.isDirectory() ? "/" : ""}`));
+  return readdirSync2(join7(repo, path), { withFileTypes: true }).filter((d) => d.name !== ".git").flatMap((d) => expandNested(repo, `${path}${d.name}${d.isDirectory() ? "/" : ""}`));
 }
-var FILTER_NAME_RE = /^[A-Za-z0-9._-]+$/;
-async function noFilters(repo) {
-  const r = await git(repo, ["config", "-z", "--name-only", "--get-regexp", "^filter\\."]);
-  const names = new Set(r.stdout.split("\0").filter(Boolean).map((key) => key.split(".").slice(1, -1).join(".")));
-  const keys = [...names].flatMap((n) => {
-    if (!FILTER_NAME_RE.test(n)) throw new Error(`Git filter with a refused name: ${JSON.stringify(n)}`);
-    return [["clean", ""], ["smudge", ""], ["process", ""], ["required", "false"]].map(([k, v]) => [`filter.${n}.${k}`, v]);
-  });
-  const env = { GIT_CONFIG_COUNT: String(keys.length) };
-  keys.forEach(([key, value], i) => {
-    env[`GIT_CONFIG_KEY_${i}`] = key;
-    env[`GIT_CONFIG_VALUE_${i}`] = value;
-  });
-  return env;
-}
-async function submoduleState(repo, safe) {
+async function submoduleState(repo) {
   const links = (await gitOut(repo, ["ls-files", "-s", "-z"])).split("\0").filter((e) => e.startsWith("160000 "));
   const parts = [];
   const files = [];
   for (const link of links) {
     const path = link.slice(link.indexOf("	") + 1);
-    const dir = join4(repo, path);
+    const dir = join7(repo, path);
     parts.push(link);
-    if (lstatSync3(dir, { throwIfNoEntry: false })?.isDirectory()) files.push(...expandNested(repo, `${path}/`));
-    if (!lstatSync3(join4(dir, ".git"), { throwIfNoEntry: false })) continue;
-    parts.push((await gitOut(dir, ["rev-parse", "HEAD"], { env: { ...safe, ...await noFilters(dir) } })).trim());
+    if (lstatSync4(dir, { throwIfNoEntry: false })?.isDirectory()) files.push(...expandNested(repo, `${path}/`));
+    if (!lstatSync4(join7(dir, ".git"), { throwIfNoEntry: false })) continue;
+    parts.push((await gitOut(dir, ["rev-parse", "HEAD"])).trim());
   }
   return { state: parts.join("\0"), files };
 }
@@ -37292,10 +37836,9 @@ var KEEP_OUT = [".", ":(exclude).proofbench"];
 async function repoState(repo, watchIgnored = []) {
   await refuseFlaggedIndex(repo);
   const sha = (await gitOut(repo, ["rev-parse", "--verify", "HEAD"])).trim();
-  const safe = await noFilters(repo);
-  const status = await gitOut(repo, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignore-submodules=all", "--", ...KEEP_OUT], { env: safe });
-  const diff = await gitOut(repo, ["diff", "HEAD", "--binary", "--no-color", "--no-ext-diff", "--no-textconv", "--ignore-submodules=all", "--", ...KEEP_OUT], { env: safe });
-  const submodules = await submoduleState(repo, safe);
+  const status = await gitOut(repo, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignore-submodules=all", "--", ...KEEP_OUT]);
+  const diff = await gitOut(repo, ["diff", "HEAD", "--binary", "--no-color", "--no-ext-diff", "--no-textconv", "--ignore-submodules=all", "--", ...KEEP_OUT]);
+  const submodules = await submoduleState(repo);
   const listed = (await gitOut(repo, ["ls-files", "-o", "--exclude-per-directory=.gitignore", "-z"])).split("\0");
   const watched = watchIgnored.length === 0 ? [] : (await gitOut(repo, ["ls-files", "-o", "-i", "--exclude-standard", "-z", "--", ...watchIgnored.map((p) => `:(literal)${p}`)])).split("\0");
   const others = [.../* @__PURE__ */ new Set([...listed, ...watched])].filter((p) => p !== "" && !p.startsWith(".proofbench/")).flatMap((p) => expandNested(repo, p));
@@ -37303,7 +37846,7 @@ async function repoState(repo, watchIgnored = []) {
   const contents = hashUntracked(others, (p) => readUntracked(repo, p));
   const watchedPaths = watched.filter((p) => p !== "");
   const untracked = Object.fromEntries(others.map((p) => [p, hashUntracked([p], (x) => readUntracked(repo, x))]));
-  return { sha, untracked, ...watchIgnored.length > 0 ? { watched: hashUntracked(watchedPaths, (p) => readUntracked(repo, p)) } : {}, dirty: createHash("sha256").update(status).update("\0").update(diff).update("\0").update(submodules.state).update("\0").update(contents).digest("hex") };
+  return { sha, untracked, ...watchIgnored.length > 0 ? { watched: hashUntracked(watchedPaths, (p) => readUntracked(repo, p)) } : {}, dirty: createHash3("sha256").update(status).update("\0").update(diff).update("\0").update(submodules.state).update("\0").update(contents).digest("hex") };
 }
 function addProof(gate, step, state, proof) {
   const stored = {
@@ -37368,6 +37911,41 @@ async function startGate(input2, root) {
   const missingCommands = [...new Set(steps.filter((s) => s.command && s.required && !commandFor(gate, s)).map((s) => s.command))];
   return { gateId: gate.id, workflow: gate.workflow, repo, sha: gate.sha, steps, missingCommands, recentGates, ...gate.stagingHosts ? { stagingHosts: gate.stagingHosts } : {} };
 }
+var running = /* @__PURE__ */ new Set();
+function lockRun(gitDir) {
+  const key = realpathSync3(gitDir);
+  const file2 = join7(gitDir, "proofbench-run");
+  const busy = (who) => new Error(`Another run is in progress in this repository (${who}): run one step at a time. If no run is in progress, delete ${file2}.`);
+  if (running.has(key)) throw busy("in this server");
+  for (let attempt = 0; ; attempt++) {
+    try {
+      writeFileSync2(file2, String(process.pid), { flag: "wx", mode: 384 });
+      break;
+    } catch (e) {
+      if (e.code !== "EEXIST" || attempt > 2) throw e;
+      let holder = NaN;
+      try {
+        holder = Number(readFileSync3(file2, "utf8").trim());
+      } catch {
+        continue;
+      }
+      let alive = false;
+      try {
+        process.kill(holder, 0);
+        alive = Number.isSafeInteger(holder) && holder > 0;
+      } catch (err) {
+        alive = err.code === "EPERM";
+      }
+      if (alive) throw busy(`process ${holder}`);
+      rmSync2(file2, { force: true });
+    }
+  }
+  running.add(key);
+  return () => {
+    running.delete(key);
+    rmSync2(file2, { force: true });
+  };
+}
 async function runStep(gate, stepId, timeoutMs2 = DEFAULT_TIMEOUT_MS2) {
   const step = stepOf(gate, stepId);
   if (step.kind !== "run") throw new Error(`Judged step: use gate_note (${step.id})`);
@@ -37377,8 +37955,27 @@ async function runStep(gate, stepId, timeoutMs2 = DEFAULT_TIMEOUT_MS2) {
   const state = await repoState(gate.repo, gate.watchIgnored);
   refuseLateBefore(gate, step, state);
   checkCommand(command2, gate.repo);
+  guard("workflow-gate", "gate_run", { gateId: gate.id, step: step.id, repo: gate.repo, command: maskArgv(command2) });
+  const release = lockRun(resolve4(gate.repo, (await gitOut(gate.repo, ["rev-parse", "--git-common-dir"])).trim()));
+  let control;
+  try {
+    control = await readControl(gate.repo);
+  } catch (e) {
+    release();
+    throw e;
+  }
   const started = Date.now();
-  const r = await runCommand(command2, gate.repo, timeoutMs2);
+  let r;
+  let gitControlRestored;
+  try {
+    r = await runCommand(command2, gate.repo, timeoutMs2);
+  } finally {
+    try {
+      gitControlRestored = await restoreControl(control);
+    } finally {
+      release();
+    }
+  }
   const text = `${r.stdout}
 ${r.stderr}`;
   const usable = step.command === "lint" && r.exitCode !== null;
@@ -37391,7 +37988,17 @@ ${r.stderr}`;
     ...usable ? { warnings: parseWarnings(text, gate.lintMarker) } : {},
     ...tests ? { tests } : {}
   });
-  return { step: step.id, exitCode: proof.exitCode, ok: meets(step, proof), expected: step.expect, warnings: proof.warnings, tests: proof.tests, failure: proof.failure, output: proof.output };
+  return {
+    step: step.id,
+    exitCode: proof.exitCode,
+    ok: meets(step, proof),
+    expected: step.expect,
+    warnings: proof.warnings,
+    tests: proof.tests,
+    failure: proof.failure,
+    output: proof.output,
+    ...gitControlRestored.length > 0 ? { gitControlRestored } : {}
+  };
 }
 async function readCounts(repo, text, sinceMs) {
   const parsed = parseTests(text);
@@ -37399,7 +38006,7 @@ async function readCounts(repo, text, sinceMs) {
   const ignored = (await gitOut(repo, ["ls-files", "-o", "-i", "--exclude-standard", "-z"])).split("\0").filter(Boolean);
   return readJunitXml(repo, ignored, sinceMs);
 }
-var sha256Of = (file2) => createHash("sha256").update(readFileSync2(file2)).digest("hex");
+var sha256Of = (file2) => createHash3("sha256").update(readFileSync3(file2)).digest("hex");
 function noteStep(gate, stepId, input2) {
   const step = stepOf(gate, stepId);
   if (step.kind !== "judged") throw new Error(`Run step: a note does not prove it (${step.id})`);
@@ -37407,7 +38014,7 @@ function noteStep(gate, stepId, input2) {
   if ((file2 !== void 0 || sha256 !== void 0) && !step.evidence) throw new Error(`Step takes no examined file: ${step.id}`);
   if (file2 !== void 0 || sha256 !== void 0) {
     if (file2 === void 0 || sha256 === void 0) throw new Error("examinedFile and examinedSha256 go together");
-    if (!lstatSync3(file2, { throwIfNoEntry: false })?.isFile()) throw new Error(`Examined file missing: ${file2}`);
+    if (!lstatSync4(file2, { throwIfNoEntry: false })?.isFile()) throw new Error(`Examined file missing: ${file2}`);
     if (sha256Of(file2) !== sha256.toLowerCase()) throw new Error(`Hash differs from the file's: ${file2}`);
     gate.examined = { ...gate.examined, [step.id]: { file: file2, sha256: sha256.toLowerCase() } };
   }
@@ -37417,7 +38024,7 @@ function evidenceGap(gate, step) {
   if (!step.evidence) return null;
   const seen = gate.examined?.[step.id];
   if (!seen) return "note without an examined file";
-  if (!lstatSync3(seen.file, { throwIfNoEntry: false })?.isFile()) return `examined file gone: ${seen.file}`;
+  if (!lstatSync4(seen.file, { throwIfNoEntry: false })?.isFile()) return `examined file gone: ${seen.file}`;
   return sha256Of(seen.file) === seen.sha256 ? null : `examined file changed: ${seen.file}`;
 }
 function isFinal(proof, state) {
@@ -37449,9 +38056,9 @@ function compareLint(afterProof, beforeProof2, ref) {
   const before = beforeProof2?.warnings;
   if (!after || !before) return `cannot compare with ${ref}`;
   const [errorsAfter, errorsBefore] = [after.errors ?? 0, before.errors ?? 0];
-  const failed = afterProof.exitCode !== 0;
-  if (failed && beforeProof2?.exitCode === 0) return `lint failing, it was not before: code ${String(afterProof.exitCode)}`;
-  if (failed && after.count + errorsAfter === 0) return `lint failing without counting anything: code ${String(afterProof.exitCode)}`;
+  const failed2 = afterProof.exitCode !== 0;
+  if (failed2 && beforeProof2?.exitCode === 0) return `lint failing, it was not before: code ${String(afterProof.exitCode)}`;
+  if (failed2 && after.count + errorsAfter === 0) return `lint failing without counting anything: code ${String(afterProof.exitCode)}`;
   if (after.count > before.count) return `warnings up: ${after.count} vs ${before.count}`;
   if (errorsAfter > errorsBefore) return `errors up: ${errorsAfter} vs ${errorsBefore}`;
   if (after.count + errorsAfter > 0 && after.parser !== before.parser) return `counts not comparable (${before.parser}, ${after.parser})`;
@@ -37466,12 +38073,12 @@ async function fixGone(repo, fix, testFile, sha) {
   return others.length === 0 ? null : `commits after the fix outside the tests: ${others.slice(0, 5).join(", ")}`;
 }
 function commandFiles(gate) {
-  const paths = Object.values(gate.commands).flat().map((arg) => relative2(gate.repo, resolve3(gate.repo, arg)).split(sep).join("/"));
-  return new Set(paths.filter((p) => p !== "" && !p.startsWith("..") && !isAbsolute3(p)));
+  const paths = Object.values(gate.commands).flat().map((arg) => relative3(gate.repo, resolve4(gate.repo, arg)).split(sep).join("/"));
+  return new Set(paths.filter((p) => p !== "" && !p.startsWith("..") && !isAbsolute4(p)));
 }
 async function onlyAdditions(repo, sha, path) {
   const args = ["diff", "--numstat", "--no-ext-diff", "--no-textconv", sha, "--", `:(literal)${path}`];
-  const [, deleted] = (await gitOut(repo, args, { env: await noFilters(repo) })).split("	");
+  const [, deleted] = (await gitOut(repo, args)).split("	");
   return deleted === "0";
 }
 function commandFilesHash(gate) {
@@ -37480,7 +38087,7 @@ function commandFilesHash(gate) {
 }
 async function controlChanges(gate, base, proofs, state, ev) {
   const repo = gate.repo;
-  const tokens = (await gitOut(repo, ["diff", "--name-status", "--find-renames", "-z", "--no-ext-diff", "--no-textconv", "--ignore-submodules=all", base.sha], { env: await noFilters(repo) })).split("\0").filter(Boolean);
+  const tokens = (await gitOut(repo, ["diff", "--name-status", "--find-renames", "-z", "--no-ext-diff", "--no-textconv", "--ignore-submodules=all", base.sha])).split("\0").filter(Boolean);
   const changes = [];
   for (let i = 0; i < tokens.length; ) {
     const status = tokens[i];
@@ -37493,7 +38100,7 @@ async function controlChanges(gate, base, proofs, state, ev) {
     if (before[path] !== hash2) changes.push([path in before ? "M" : "A", path]);
   }
   for (const path of Object.keys(before)) {
-    if (!(path in state.untracked) && !lstatSync3(join4(repo, path), { throwIfNoEntry: false })) changes.push(["D", path]);
+    if (!(path in state.untracked) && !lstatSync4(join7(repo, path), { throwIfNoEntry: false })) changes.push(["D", path]);
   }
   for (const change of changes) {
     const [status, path] = change;
@@ -37570,8 +38177,8 @@ async function evaluate(gate, state) {
   }
   for (const step of steps.filter((st) => st.kind === "run" && !st.before && counted.has(st.id))) {
     const mine = gate.proofs.filter((p) => p.step === step.id);
-    const failed = mine.slice(0, mine.indexOf(counted.get(step.id))).filter((p) => !meets(step, p)).length;
-    if (failed > 0) ev.warnings.push(`${step.id} failed ${failed} time${failed > 1 ? "s" : ""} before it passed`);
+    const failed2 = mine.slice(0, mine.indexOf(counted.get(step.id))).filter((p) => !meets(step, p)).length;
+    if (failed2 > 0) ev.warnings.push(`${step.id} failed ${failed2} time${failed2 > 1 ? "s" : ""} before it passed`);
   }
   const earliest = gate.proofs.find((p) => p.exitCode !== null && stepOf(gate, p.step).before);
   if (earliest) await controlChanges(gate, earliest, [...counted.values()], state, ev);
@@ -37607,9 +38214,9 @@ async function statusOf(gate) {
 }
 
 // mcp/workflow-gate/src/network.ts
-import { existsSync as existsSync3, readFileSync as readFileSync3, realpathSync as realpathSync2, statSync as statSync2 } from "node:fs";
-import { homedir as homedir2 } from "node:os";
-import { join as join5, resolve as resolve4 } from "node:path";
+import { readFileSync as readFileSync4, realpathSync as realpathSync4 } from "node:fs";
+import { homedir as homedir4 } from "node:os";
+import { join as join8, resolve as resolve5 } from "node:path";
 var MAX_REQUESTS = 200;
 var MIN_INTERVAL_MS = 1e3;
 var REQUEST_TIMEOUT_MS = 3e4;
@@ -37620,24 +38227,22 @@ var FORM_RE = /^[^\s=&]+=[^\s]*$/;
 var METHOD_OVERRIDE_RE = /^x-(http-)?method(-override)?$/i;
 var LOCAL_HOSTS = /* @__PURE__ */ new Set(["localhost", "127.0.0.1", "[::1]"]);
 function defaultConfigPath() {
-  return join5(homedir2(), ".proofbench", "config.json");
+  return join8(homedir4(), ".proofbench", "config.json");
 }
 function repoKey(path) {
-  let abs = resolve4(path);
+  let abs = resolve5(path);
   try {
-    abs = realpathSync2.native(abs);
+    abs = realpathSync4.native(abs);
   } catch {
   }
   const out = abs.split("\\").join("/").replace(/\/+$/, "");
   return process.platform === "win32" ? out.toLowerCase() : out;
 }
 function stagingHosts(repo, configPath = defaultConfigPath()) {
-  if (process.platform !== "win32" && existsSync3(configPath) && (statSync2(configPath).mode & 18) !== 0) {
-    throw new Error(`config.json is writable by other users: refused (${configPath}). Run chmod 600 on it.`);
-  }
+  assertOwnFile(configPath, "config.json");
   let repos;
   try {
-    repos = JSON.parse(readFileSync3(configPath, "utf8")).repos;
+    repos = JSON.parse(readFileSync4(configPath, "utf8")).repos;
   } catch {
     return [];
   }
@@ -37699,15 +38304,15 @@ async function readCapped(res) {
 }
 function createLimiter() {
   let tail = Promise.resolve();
-  let last = 0;
+  let last2 = 0;
   return (work) => {
-    const running = tail.then(async () => {
-      await new Promise((r) => setTimeout(r, Math.max(0, last + MIN_INTERVAL_MS - Date.now())));
-      last = Date.now();
+    const running2 = tail.then(async () => {
+      await new Promise((r) => setTimeout(r, Math.max(0, last2 + MIN_INTERVAL_MS - Date.now())));
+      last2 = Date.now();
       return work();
     });
-    tail = running.catch(() => void 0);
-    return running;
+    tail = running2.catch(() => void 0);
+    return running2;
   };
 }
 async function httpProbe(gate, input2, limiter, opts) {
@@ -37716,11 +38321,12 @@ async function httpProbe(gate, input2, limiter, opts) {
   const url2 = checkTarget(input2.url, gate.stagingHosts ?? []);
   if (Object.keys(input2.headers ?? {}).some((h) => METHOD_OVERRIDE_RE.test(h))) throw new Error("Header refused: it would change the method, GET or POST only");
   if (gate.httpCount >= MAX_REQUESTS) throw new Error(`Limit reached: ${MAX_REQUESTS} requests per gate`);
+  const shown = [input2.method, `${url2.origin}${url2.pathname}${url2.search ? "?[masked]" : ""}`];
+  guard("workflow-gate", "gate_http", { gateId: gate.id, request: shown.join(" "), authorizedBy: gate.authorizedBy });
   gate.httpCount += 1;
   saveGate(gate, opts.root);
   const sent = requestSecrets(url2, input2.body, input2.headers);
   const state = await repoState(gate.repo, gate.watchIgnored);
-  const shown = [input2.method, `${url2.origin}${url2.pathname}${url2.search ? "?[masked]" : ""}`];
   const res = await limiter(
     () => fetch(url2, {
       method: input2.method,
@@ -37746,8 +38352,8 @@ ${body}`,
 
 // mcp/workflow-gate/src/report.ts
 import { randomUUID as randomUUID2 } from "node:crypto";
-import { appendFileSync, lstatSync as lstatSync4, mkdirSync as mkdirSync2, readFileSync as readFileSync4, renameSync as renameSync2, writeFileSync as writeFileSync2 } from "node:fs";
-import { dirname as dirname2, join as join6, resolve as resolve5 } from "node:path";
+import { appendFileSync as appendFileSync2, lstatSync as lstatSync5, mkdirSync as mkdirSync4, readFileSync as readFileSync5, renameSync as renameSync3, writeFileSync as writeFileSync3 } from "node:fs";
+import { dirname as dirname4, join as join9, resolve as resolve6 } from "node:path";
 var EXCLUDE_ENTRY = ".proofbench/";
 var NONE_FOUND = "no flaw found by these tests";
 function escapeMarkdown(text) {
@@ -37756,38 +38362,38 @@ function escapeMarkdown(text) {
 function checkReportsDir(repo) {
   let current = repo;
   for (const part of [".proofbench", "reports"]) {
-    current = join6(current, part);
-    const st = lstatSync4(current, { throwIfNoEntry: false });
+    current = join9(current, part);
+    const st = lstatSync5(current, { throwIfNoEntry: false });
     if (st && (st.isSymbolicLink() || !st.isDirectory())) throw new Error(`Report refused: ${current} is a link, or not a folder`);
   }
 }
 async function excludeProofbench(repo) {
   const r = await git(repo, ["rev-parse", "--git-path", "info/exclude"]);
   if (r.code !== 0) throw new Error(`Exclude file not found: ${r.stderr.trim()}`);
-  const file2 = resolve5(repo, r.stdout.trim());
+  const file2 = resolve6(repo, r.stdout.trim());
   let text = "";
   try {
-    text = readFileSync4(file2, "utf8");
+    text = readFileSync5(file2, "utf8");
   } catch (e) {
     if (e.code !== "ENOENT") throw e;
   }
   if (text.split(/\r?\n/).some((line) => line.trim() === EXCLUDE_ENTRY)) return;
-  mkdirSync2(dirname2(file2), { recursive: true });
-  appendFileSync(file2, `${text === "" || text.endsWith("\n") ? "" : "\n"}${EXCLUDE_ENTRY}
+  mkdirSync4(dirname4(file2), { recursive: true });
+  appendFileSync2(file2, `${text === "" || text.endsWith("\n") ? "" : "\n"}${EXCLUDE_ENTRY}
 `, "utf8");
 }
 function writeAtomic(file2, text) {
   const tmp = `${file2}.${randomUUID2()}.tmp`;
-  writeFileSync2(tmp, text, { encoding: "utf8", flag: "wx" });
-  renameSync2(tmp, file2);
+  writeFileSync3(tmp, text, { encoding: "utf8", flag: "wx" });
+  renameSync3(tmp, file2);
 }
 function findingsOf(gate) {
   const latest = new Map(gate.proofs.filter((p) => p.step !== "api_staging").map((p) => [p.step, p]));
   const http = gate.proofs.filter((p) => p.step === "api_staging");
-  const failed = [...latest.values()].filter((p) => p.step === "deps_audit" && p.exitCode !== 0 && p.exitCode !== null);
+  const failed2 = [...latest.values()].filter((p) => p.step === "deps_audit" && p.exitCode !== 0 && p.exitCode !== null);
   return [
     ...[...latest.values(), ...http].flatMap((p) => p.findings ?? []),
-    ...failed.map((p) => ({ rule: "deps_audit", detail: `dependency audit: code ${String(p.exitCode)}` }))
+    ...failed2.map((p) => ({ rule: "deps_audit", detail: `dependency audit: code ${String(p.exitCode)}` }))
   ];
 }
 function conclusionOf(gate, steps, findings) {
@@ -37805,8 +38411,8 @@ function renderFinding(f) {
 function numbersOf(proof) {
   const parts = [];
   if (proof?.tests) {
-    const { total, failed, skipped } = proof.tests;
-    parts.push(`tests run ${total}, passed ${total - failed - skipped}, skipped ${skipped}, failed ${failed}`);
+    const { total, failed: failed2, skipped } = proof.tests;
+    parts.push(`tests run ${total}, passed ${total - failed2 - skipped}, skipped ${skipped}, failed ${failed2}`);
   }
   if (proof?.warnings) parts.push(`warnings ${proof.warnings.count}, errors ${proof.warnings.errors ?? 0}`);
   return parts.length > 0 ? parts.join(" ; ") : void 0;
@@ -37860,10 +38466,10 @@ async function closeGate(gate, gatesDir) {
   const findings = findingsOf(gate);
   const conclusion = conclusionOf(gate, steps, findings);
   const data = { sha: state.sha, score, missing, warnings, others, steps, findings, conclusion };
-  const dir = join6(gate.repo, ".proofbench", "reports");
-  mkdirSync2(dir, { recursive: true });
-  const reportPath = join6(dir, `gate-${gate.id}.md`);
-  const jsonPath = join6(dir, `gate-${gate.id}.json`);
+  const dir = join9(gate.repo, ".proofbench", "reports");
+  mkdirSync4(dir, { recursive: true });
+  const reportPath = join9(dir, `gate-${gate.id}.md`);
+  const jsonPath = join9(dir, `gate-${gate.id}.json`);
   writeAtomic(reportPath, redact(renderReport(gate, data)));
   writeAtomic(jsonPath, redact(JSON.stringify({ gateId: gate.id, workflow: gate.workflow, repo: gate.repo, authorizedBy: gate.authorizedBy, proofs: gate.proofs, ...data }, null, 2)));
   return { gateId: gate.id, score, max: 10, missing, warnings, others, conclusion, findings: findings.length, reportPath, jsonPath };
@@ -37871,28 +38477,28 @@ async function closeGate(gate, gatesDir) {
 
 // mcp/workflow-gate/src/revert.ts
 import { randomUUID as randomUUID3 } from "node:crypto";
-import { constants, copyFileSync, cpSync, lstatSync as lstatSync5, mkdirSync as mkdirSync3, rmdirSync, rmSync } from "node:fs";
-import { homedir as homedir3 } from "node:os";
-import { dirname as dirname3, join as join7 } from "node:path";
+import { constants, copyFileSync, cpSync, lstatSync as lstatSync6, mkdirSync as mkdirSync5, rmdirSync, rmSync as rmSync3 } from "node:fs";
+import { homedir as homedir5 } from "node:os";
+import { dirname as dirname5, join as join10 } from "node:path";
 function defaultWorktreesDir() {
-  return join7(homedir3(), ".proofbench", "gate-worktrees");
+  return join10(homedir5(), ".proofbench", "gate-worktrees");
 }
 function checkNoLink(root, path) {
   let current = root;
   for (const part of path.split("/")) {
-    current = join7(current, part);
-    if (lstatSync5(current, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`copyFiles refused, symlink: ${JSON.stringify(path)}`);
+    current = join10(current, part);
+    if (lstatSync6(current, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`copyFiles refused, symlink: ${JSON.stringify(path)}`);
   }
 }
 function copyInto(repo, copy, files, dirs) {
   for (const dir of dirs) {
     checkNoLink(copy, dir);
-    cpSync(join7(repo, dir), join7(copy, dir), { recursive: true, verbatimSymlinks: true, errorOnExist: true, force: false });
+    cpSync(join10(repo, dir), join10(copy, dir), { recursive: true, verbatimSymlinks: true, errorOnExist: true, force: false });
   }
   for (const file2 of files) {
     checkNoLink(copy, file2);
-    mkdirSync3(dirname3(join7(copy, file2)), { recursive: true });
-    copyFileSync(join7(repo, file2), join7(copy, file2), constants.COPYFILE_EXCL);
+    mkdirSync5(dirname5(join10(copy, file2)), { recursive: true });
+    copyFileSync(join10(repo, file2), join10(copy, file2), constants.COPYFILE_EXCL);
   }
 }
 async function commitOf(repo, ref) {
@@ -37912,12 +38518,12 @@ async function revertFails(gate, input2, timeoutMs2 = DEFAULT_TIMEOUT_MS2, baseD
   const copyFiles = input2.copyFiles.map((f) => checkRelative(f, "copyFiles"));
   for (const file2 of copyFiles) {
     checkNoLink(gate.repo, file2);
-    if (!lstatSync5(join7(gate.repo, file2), { throwIfNoEntry: false })?.isFile()) throw new Error(`copyFiles: file missing: ${JSON.stringify(file2)}`);
+    if (!lstatSync6(join10(gate.repo, file2), { throwIfNoEntry: false })?.isFile()) throw new Error(`copyFiles: file missing: ${JSON.stringify(file2)}`);
   }
   const copyDirs = input2.copyDirs.map((d) => checkRelative(d, "copyDirs"));
   for (const dir of copyDirs) {
     checkNoLink(gate.repo, dir);
-    if (!lstatSync5(join7(gate.repo, dir), { throwIfNoEntry: false })?.isDirectory()) throw new Error(`copyDirs: folder missing: ${JSON.stringify(dir)}`);
+    if (!lstatSync6(join10(gate.repo, dir), { throwIfNoEntry: false })?.isDirectory()) throw new Error(`copyDirs: folder missing: ${JSON.stringify(dir)}`);
   }
   const fix = await commitOf(gate.repo, input2.fixCommit);
   const parent = await commitOf(gate.repo, `${fix}^1`);
@@ -37928,25 +38534,26 @@ async function revertFails(gate, input2, timeoutMs2 = DEFAULT_TIMEOUT_MS2, baseD
   await checkBlob(gate.repo, fix, testFile);
   const gone = await fixGone(gate.repo, fix, testFile, state.sha);
   if (gone) throw new Error(`Fix missing from HEAD: ${gone}`);
-  const parentDir = join7(baseDir, gate.id.slice(0, 8));
-  const copy = join7(parentDir, randomUUID3().slice(0, 8));
-  mkdirSync3(parentDir, { recursive: true });
+  guard("workflow-gate", "revert_fails", { gateId: gate.id, repo: gate.repo, fix, testFile, command: maskArgv(command2) });
+  const parentDir = join10(baseDir, gate.id.slice(0, 8));
+  const copy = join10(parentDir, randomUUID3().slice(0, 8));
+  mkdirSync5(parentDir, { recursive: true });
+  const run2 = () => runCommand(command2, copy, timeoutMs2);
   try {
-    const safe = { env: await noFilters(gate.repo) };
-    await gitOut(gate.repo, ["worktree", "add", "--detach", "--quiet", copy, parent], safe);
-    await gitOut(copy, ["checkout", "--quiet", fix, "--", `:(literal)${testFile}`], safe);
+    await isolatedCopy(gate.repo, copy, parent, git);
+    await gitOut(copy, ["checkout", "--quiet", fix, "--", `:(literal)${testFile}`]);
     copyInto(gate.repo, copy, copyFiles, copyDirs);
     checkCommand(command2, copy);
-    const reverted = await runCommand(command2, copy, timeoutMs2);
+    const reverted = await run2();
     let controlExitCode;
     let failure2 = reverted.failure;
     if (reverted.exitCode !== null && reverted.exitCode !== 0) {
-      await gitOut(copy, ["checkout", "--quiet", "--force", "--detach", fix], safe);
-      await gitOut(copy, ["clean", "-fdxq"], safe);
+      await gitOut(copy, ["checkout", "--quiet", "--force", "--detach", fix]);
+      await gitOut(copy, ["clean", "-fdxq"]);
       copyInto(gate.repo, copy, copyFiles, copyDirs);
-      const control = await runCommand(command2, copy, timeoutMs2);
-      controlExitCode = control.exitCode;
-      if (control.exitCode !== 0) failure2 = `control: with the fix too, code ${String(control.exitCode)}`;
+      const check2 = await run2();
+      controlExitCode = check2.exitCode;
+      if (check2.exitCode !== 0) failure2 = `control: with the fix too, code ${String(check2.exitCode)}`;
     }
     const proof = addProof(gate, step, state, {
       command: command2,
@@ -37957,11 +38564,21 @@ ${reverted.stderr}`),
       testFile,
       ...failure2 ? { failure: redact(failure2) } : {}
     });
-    return { step: step.id, exitCode: proof.exitCode, controlExitCode, ok: meets(step, proof), expected: step.expect, failure: proof.failure, fix, parent, testFile, output: proof.output };
+    return {
+      step: step.id,
+      exitCode: proof.exitCode,
+      controlExitCode,
+      ok: meets(step, proof),
+      expected: step.expect,
+      failure: proof.failure,
+      fix,
+      parent,
+      testFile,
+      output: proof.output
+    };
   } finally {
-    await git(gate.repo, ["worktree", "remove", "--force", copy]);
-    rmSync(copy, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-    await git(gate.repo, ["worktree", "prune"]);
+    forgetCopy(copy);
+    rmSync3(copy, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     try {
       rmdirSync(parentDir);
     } catch {
@@ -37970,9 +38587,9 @@ ${reverted.stderr}`),
 }
 
 // mcp/workflow-gate/src/scan.ts
-import { createHash as createHash2 } from "node:crypto";
-import { lstatSync as lstatSync6, readdirSync as readdirSync2, readFileSync as readFileSync5 } from "node:fs";
-import { join as join8 } from "node:path";
+import { createHash as createHash4 } from "node:crypto";
+import { lstatSync as lstatSync7, readdirSync as readdirSync3, readFileSync as readFileSync6 } from "node:fs";
+import { join as join11 } from "node:path";
 var MAX_FINDINGS = 200;
 var MAX_UNTRACKED_BYTES = 5 * 1024 * 1024;
 var SKIPPED_MANIFEST_RE = /(^|\/)src\/(debug|test|androidTest)\//;
@@ -37982,7 +38599,7 @@ var Collector = class {
   total = 0;
   seen = /* @__PURE__ */ new Set();
   record(kind, value, masked, where) {
-    const key = createHash2("sha256").update(`${where.source}\0${where.file}\0${value}`).digest("hex");
+    const key = createHash4("sha256").update(`${where.source}\0${where.file}\0${value}`).digest("hex");
     if (this.seen.has(key)) return;
     this.seen.add(key);
     this.total += 1;
@@ -38013,8 +38630,8 @@ var Collector = class {
     if (KEYSTORE_RE.test(where.file)) this.record("keystore", where.file, "***", where);
   }
 };
-function pathOfDiffLine(raw) {
-  const unquoted = raw.replace(/\t$/, "").replace(/^"(.*)"$/, "$1");
+function pathOfDiffLine(raw2) {
+  const unquoted = raw2.replace(/\t$/, "").replace(/^"(.*)"$/, "$1");
   return unquoted.replace(/^b\//, "");
 }
 async function scanHead(gate, sha, found, timeoutMs2) {
@@ -38060,10 +38677,10 @@ async function scanUntracked(gate, found) {
   for (const file2 of files) {
     const where = { source: "untracked", file: file2, commit: "untracked" };
     found.addName(where);
-    const full = join8(gate.repo, file2);
-    const st = lstatSync6(full, { throwIfNoEntry: false });
+    const full = join11(gate.repo, file2);
+    const st = lstatSync7(full, { throwIfNoEntry: false });
     if (!st?.isFile() || st.size > MAX_UNTRACKED_BYTES) continue;
-    const bytes = readFileSync5(full);
+    const bytes = readFileSync6(full);
     if (bytes.includes(0)) continue;
     for (const line of bytes.toString("utf8").split(/\r?\n/)) found.add(line, where);
   }
@@ -38092,8 +38709,8 @@ function decodeEntities(text) {
     return code <= 1114111 ? String.fromCodePoint(code) : whole;
   });
 }
-function attrs(raw) {
-  return new Map([...raw.matchAll(/([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)].map((m) => [m[1], decodeEntities(m[2] ?? m[3] ?? "").trim()]));
+function attrs(raw2) {
+  return new Map([...raw2.matchAll(/([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)].map((m) => [m[1], decodeEntities(m[2] ?? m[3] ?? "").trim()]));
 }
 function tags(xml, names) {
   const re = new RegExp(`<(${names})\\b((?:[^>"']|"[^"]*"|'[^']*')*?)(/?)>`, "g");
@@ -38138,18 +38755,18 @@ function auditManifest(text, file2) {
 }
 var BUILD_FILE_RE = /^build\.gradle(\.kts)?$/;
 function looksAndroid(dir) {
-  for (const entry of readdirSync2(dir, { withFileTypes: true })) {
+  for (const entry of readdirSync3(dir, { withFileTypes: true })) {
     if (entry.name === "AndroidManifest.xml" || BUILD_FILE_RE.test(entry.name)) {
       if (entry.isSymbolicLink()) return true;
     } else if (entry.isSymbolicLink()) {
       continue;
     }
-    const full = join8(dir, entry.name);
+    const full = join11(dir, entry.name);
     if (entry.isDirectory()) {
       if (entry.name !== ".git" && looksAndroid(full)) return true;
     } else if (entry.name === "AndroidManifest.xml") {
       return true;
-    } else if (BUILD_FILE_RE.test(entry.name) && readFileSync5(full, "utf8").includes("com.android")) {
+    } else if (BUILD_FILE_RE.test(entry.name) && readFileSync6(full, "utf8").includes("com.android")) {
       return true;
     }
   }
@@ -38160,8 +38777,8 @@ async function scanManifest(gate) {
   const state = await repoState(gate.repo, gate.watchIgnored);
   const listed = (await gitOut(gate.repo, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"])).split("\0").filter((p) => p === "AndroidManifest.xml" || p.endsWith("/AndroidManifest.xml"));
   const skipped = listed.filter((p) => SKIPPED_MANIFEST_RE.test(p));
-  const read = listed.filter((p) => !SKIPPED_MANIFEST_RE.test(p) && lstatSync6(join8(gate.repo, p), { throwIfNoEntry: false })?.isFile());
-  const findings = read.flatMap((p) => auditManifest(readFileSync5(join8(gate.repo, p), "utf8"), p));
+  const read = listed.filter((p) => !SKIPPED_MANIFEST_RE.test(p) && lstatSync7(join11(gate.repo, p), { throwIfNoEntry: false })?.isFile());
+  const findings = read.flatMap((p) => auditManifest(readFileSync6(join11(gate.repo, p), "utf8"), p));
   const exitCode = read.length === 0 ? 2 : findings.length > 0 ? 1 : 0;
   const proof = addProof(gate, step, state, { command: ["scan AndroidManifest.xml"], exitCode, output: `${read.length} manifest(s) read`, findings, ...read.length === 0 && listed.length === 0 && !looksAndroid(gate.repo) ? { notApplicable: true } : {} });
   return { step: step.id, exitCode, ok: meets(step, proof), read, skipped, findings };
@@ -38177,23 +38794,23 @@ var command = external_exports.array(external_exports.string().min(1)).min(1);
 var timeoutMs = external_exports.number().int().positive().max(6 * 36e5).optional();
 function createServer(deps = {}) {
   const { gatesDir, worktreesDir, configPath } = deps;
-  const server = new McpServer({ name: "workflow-gate", version: "0.1.0" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "workflow-gate", version: "0.6.0" }, { instructions: INSTRUCTIONS });
   const queues = /* @__PURE__ */ new Map();
   const limiter = createLimiter();
   function onGate(id, work) {
     const key = id.toLowerCase();
-    const running = (queues.get(key) ?? Promise.resolve()).then(async () => {
+    const running2 = (queues.get(key) ?? Promise.resolve()).then(async () => {
       const gate = loadGate(id, gatesDir);
       const result = await work(gate);
       saveGate(gate, gatesDir);
       return result;
     });
-    const tail = running.catch(() => void 0);
+    const tail = running2.catch(() => void 0);
     queues.set(key, tail);
     void tail.then(() => {
       if (queues.get(key) === tail) queues.delete(key);
     });
-    return running;
+    return running2;
   }
   function toResult(text, isError) {
     return { content: [{ type: "text", text }], _meta: { untrusted: true }, ...isError ? { isError: true } : {} };
@@ -38301,7 +38918,7 @@ function isEntryPoint() {
   const entry = process.argv[1];
   if (!entry) return false;
   try {
-    return realpathSync3(entry) === realpathSync3(fileURLToPath(import.meta.url));
+    return realpathSync5(entry) === realpathSync5(fileURLToPath(import.meta.url));
   } catch {
     return false;
   }

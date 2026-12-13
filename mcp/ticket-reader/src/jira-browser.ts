@@ -1,12 +1,14 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { guard } from "./guard.js";
 import { namesUser, type BrowserCookie, type SessionOutcome, type SessionProvider } from "./jira-session.js";
 
 const POLL_MS = 2000;
 const PROBE_TIMEOUT_MS = 10_000;
 const INSTALL_MISS =
-  "Jira: browser unavailable. Install with `npm install playwright` then `npx playwright install chromium`";
+  "Jira: browser unavailable. Install with `npm install playwright@1.64.1` then `npx playwright install chromium`";
 const LAUNCH_MISS = "Jira: the browser did not start (profile already open?)";
 const NO_WINDOW_MISS = "Jira: session missing or expired";
 
@@ -57,21 +59,21 @@ export function sessionMaxAgeMs(env: Record<string, string | undefined>): number
   return (Number.isFinite(n) && n > 0 ? Math.min(n, MAX_MAX_AGE_HOURS) : DEFAULT_MAX_AGE_HOURS) * HOUR_MS;
 }
 
+/** Clock difference tolerated between the login and now. */
+const CLOCK_SKEW_MS = 5 * 60_000;
+
 /**
  * Date of the last login: the date written in the marker at login (its file date would move with a mere touch).
- * A marker that holds no date counts as expired. A profile from before the marker is aged by its cookies file.
+ * A marker that holds no date, a date in the future, or a profile with no marker count as expired: only a login
+ * this server saw starts the clock. `null`: no profile yet.
  */
 function loginTime(dir: string): number | null {
   const marker = join(dir, LOGIN_MARKER);
   if (existsSync(marker)) {
     const t = Date.parse(readFileSync(marker, "utf8").trim());
-    return Number.isNaN(t) ? 0 : t;
+    return Number.isNaN(t) || t > Date.now() + CLOCK_SKEW_MS ? 0 : t;
   }
-  for (const parts of COOKIE_FILES) {
-    const p = join(dir, ...parts);
-    if (existsSync(p)) return statSync(p).mtimeMs;
-  }
-  return null;
+  return COOKIE_FILES.some((parts) => existsSync(join(dir, ...parts))) ? 0 : null;
 }
 
 /**
@@ -88,9 +90,20 @@ function prepareProfile(dir: string, maxAgeMs: number): void {
   }
 }
 
+/** The version the documentation installs: the browser that holds the identity session runs no other. */
+export const PLAYWRIGHT_VERSION = "1.64.1";
+
+export function checkPlaywrightVersion(found: string): void {
+  if (found !== PLAYWRIGHT_VERSION) {
+    throw new Error(`playwright ${found} found, ${PLAYWRIGHT_VERSION} expected: run \`npm install playwright@${PLAYWRIGHT_VERSION}\` then \`npx playwright install chromium\``);
+  }
+}
+
 /** Specifier held in a variable: neither the build nor the server load depends on this optional package. */
 async function loadPlaywright(): Promise<PlaywrightModule> {
   const name = "playwright";
+  const manifest = createRequire(import.meta.url)(`${name}/package.json`) as { version?: unknown };
+  checkPlaywrightVersion(String(manifest.version));
   return (await import(name)) as PlaywrightModule;
 }
 
@@ -126,11 +139,18 @@ export function createBrowserProvider(options: BrowserOptions = {}): SessionProv
   const maxAgeMs = options.maxAgeMs ?? sessionMaxAgeMs(process.env);
 
   return async ({ baseUrl, loginTimeoutMs, allowWindow }): Promise<SessionOutcome> => {
+    try {
+      // The browser holds the identity session: under the stop switch, and in the audit log, like any request.
+      guard("ticket-reader", "jira_session", { baseUrl, allowWindow });
+    } catch (e) {
+      return { ok: false, miss: `Jira: ${(e as Error).message}` };
+    }
     let chromium: PlaywrightModule["chromium"];
     try {
       ({ chromium } = await importPlaywright());
-    } catch {
-      return { ok: false, miss: INSTALL_MISS };
+    } catch (e) {
+      const wrongVersion = /^playwright \S+ found/.test((e as Error).message);
+      return { ok: false, miss: wrongVersion ? `Jira: ${(e as Error).message}` : INSTALL_MISS };
     }
     const probeUrl = `${baseUrl}/rest/api/2/myself`;
 

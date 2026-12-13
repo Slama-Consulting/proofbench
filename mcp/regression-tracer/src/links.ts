@@ -190,7 +190,7 @@ export async function linkChange(inv: Investigation, repoId: string, sha: string
       kind: "code_reading",
       summary: `Lead: MR !${mr.iid} contains commit ${short} (link, not a cause)`,
       source: "gitlab:merge_request",
-      data: { sha: fullSha, mr },
+      data: { sha: fullSha, repoId: repo.repoId, mr },
       untrusted: true,
     });
     evidenceIds.push(e.id);
@@ -200,7 +200,7 @@ export async function linkChange(inv: Investigation, repoId: string, sha: string
       kind: "code_reading",
       summary: `Lead: ${t.key} is linked to commit ${short} by ${t.source} (linked, not proven cause)`,
       source: `links:${t.source}`,
-      data: { sha: fullSha, ...t, jira: jiraInfo.get(t.key) },
+      data: { sha: fullSha, repoId: repo.repoId, ...t, jira: jiraInfo.get(t.key) },
       untrusted: true,
     });
     evidenceIds.push(e.id);

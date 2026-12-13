@@ -2,7 +2,7 @@
 
 MCP server shared by the `security-audit`, `clean-up`, `build-feature` and `fix-bug` workflows. It runs the commands itself, keeps the evidence and computes the score from the recorded evidence. The design is in `docs/design/specs/2026-11-02-workflows-design.md`.
 
-In the repository, it only writes `.proofbench/reports/`, excluded from git by `.git/info/exclude`. The rest goes to `~/.proofbench/gates` (runs) and `~/.proofbench/gate-worktrees` (copies for `revert_fails`, deleted after use).
+In the repository, it only writes `.proofbench/reports/`, excluded from git by `.git/info/exclude`. The rest goes to `~/.proofbench/gates` (runs) and `~/.proofbench/gate-worktrees` (copies for `revert_fails`, separate clones sharing nothing with the repository but its objects, deleted after use).
 
 ## Use it
 
@@ -45,7 +45,7 @@ npm run build
 
 For `clean-up`, `lint_before` and `lint_after` accept any exit code: only the comparison counts, warnings and errors must not go up. A repository already in error therefore reaches 10 by improving. Three safeguards: a lint that was green before cannot end in failure, a failing lint must have counted something (a crash would count zero), and both counts must come from the same reader. `lintMarker` replaces the default reader: the lines that contain this substring, taken literally.
 
-A proof counts if it is taken on the final commit with the same state fingerprint: status, diff, every untracked file, even hidden by `.git/info/exclude`, path and bytes separated by NUL, contents of nested repositories and submodules. Files ignored by `.gitignore` do not enter it, except under the roots given to `gate_start.watchIgnored`: an ignored build output may change without making a proof stale, and the report says so. An `assume-unchanged` or `skip-worktree` index entry, or a git filter whose name falls outside `[A-Za-z0-9._-]`, makes the read refuse. No git filter runs during this read. The retained state is the one from before the command. `before` steps must be on an ancestor, or on the same commit in another state, and precede the final proofs. A timeout or a launch failure has no exit code, so it never counts as "failing test".
+A proof counts if it is taken on the final commit with the same state fingerprint: status, diff, every untracked file, even hidden by `.git/info/exclude`, path and bytes separated by NUL, contents of nested repositories and submodules. Files ignored by `.gitignore` do not enter it, except under the roots given to `gate_start.watchIgnored`: an ignored build output may change without making a proof stale, and the report says so. An `assume-unchanged` or `skip-worktree` index entry makes the read refuse. No git filter runs during this read, whatever its name: the shield empties every filter driver through the environment. The retained state is the one from before the command. `before` steps must be on an ancestor, or on the same commit in another state, and precede the final proofs. A timeout or a launch failure has no exit code, so it never counts as "failing test".
 
 Caps, listed by `gate_close`: 9 for any file that is not ordinary source changed since the first before-proof (tests, files named by commands, `scripts/`, `package.json`, `*.config.*`, dotfiles at any depth, `*.gradle*`, `*.toml`, lint XML, baselines, `watchIgnored` ignored paths), an unreadable test count, zero tests run, a lint with no readable count before or after, nothing to clean up, a `failingTest` with a different executable than `test` on `build-feature`; 8 for a deleted test or more ignored tests, `test.todo` included. On `build-feature` and `fix-bug`, an added test file, or a test file where lines are only added (`git diff --numstat`, 0 lines deleted), is listed with no cap; a removed or changed line caps at 9. A test file that was new at the before-proof and whose content changed since caps at 9 too: its before-proof no longer proves anything. A step that failed before it passed is listed in the warnings. A dropping test count invalidates the step. The report gives the real numbers of each step. Other runs of the repository in the last 24 hours are listed with their score.
 
@@ -53,7 +53,7 @@ Caps, listed by `gate_close`: 9 for any file that is not ordinary source changed
 
 ## `revert_fails`
 
-`gate_run` with `fixCommit` and `testFile`. A copy at the parent of the fix, with only the fix's test file, must fail. Then the same command must pass in the same copy at the fix commit: without that witness, a copy that cannot build would give a false proof.
+`gate_run` with `fixCommit` and `testFile`. A copy at the parent of the fix, a separate clone whose config, hooks and refs are its own, so that the test cannot reach the repository's git folder, with only the fix's test file, must fail. Then the same command must pass in the same copy at the fix commit: without that witness, a copy that cannot build would give a false proof.
 
 The copy only contains tracked files. `copyFiles` adds the untracked files that are needed, such as `local.properties` or `google-services.json`: paths relative to the repository, no `..`, no followed link, never overwriting a file from the commit. `copyDirs` does the same for a folder such as `node_modules`: a real copy, redone for the witness, hence slow on a big folder. Without them, the witness fails and no proof is given. The test file at HEAD must be the fix's one, and only test files may have changed since.
 
@@ -71,9 +71,11 @@ It needs `authorizedBy` at `gate_start`, a host listed for that repository, HTTP
 
 Without a shell, `npm` (`npm.cmd`) cannot be launched: a `.bat` or `.cmd` is only accepted if it is a file of the repository, like `gradlew.bat`, and no argument may contain `& | < > ^ % ! "` or a line break.
 
-`cmd`, `powershell`, `pwsh`, `bash` and `sh` are refused at the head of a command, on every platform. `node` has only two forms: `node --test [paths relative to the repository]`, or `node <repository script> [arguments]`, the script first. Any other argv is refused, no option exists. The script must exist from `gate_start`, except `failingTest` on `fix-bug`, which may name a future file of the repository: it is then checked at `gate_run`.
+No program is refused by name: a shell or `env` at the head of a command runs like any other program, exactly as the array shows it in the `gate_start` approval prompt. `node` has only two forms: `node --test [paths relative to the repository]`, or `node <repository script> [arguments]`, the script first. Any other argv is refused, no option exists. The script must exist from `gate_start`, except `failingTest` on `fix-bug`, which may name a future file of the repository: it is then checked at `gate_run`.
 
-Commands are approved by the user at `gate_start`. These filters stop a mistake, not a hostile command: `node script.js` can do anything.
+Commands are approved by the user at `gate_start`, and that approval is the control: `node script.js` can do anything. The `node` forms and the `.bat` rules stop a mistake, or a command line that would not do what its array says.
+
+After each `gate_run`, which runs in the repository itself, the repository's git control files are put back from an allowlist (see the safety model in the main README), and the result lists them in `gitControlRestored`; one run at a time per repository. `revert_fails` runs in a separate clone and needs none of this. Every git call goes through `src/shield.ts`. While `~/.proofbench/STOP` exists, `gate_run` and `gate_http` refuse to run; each run and request is first written to `~/.proofbench/audit.log`.
 
 Two steps cannot have the same command, paths normalised, and an executable that cannot be found is refused from `gate_start`. For a Node project, call the tool directly: `["node", "node_modules/vitest/vitest.mjs", "run"]`.
 

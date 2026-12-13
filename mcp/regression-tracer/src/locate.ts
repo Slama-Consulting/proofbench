@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { delimiter, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { commandEnv } from "./bisect.js";
 import { git } from "./git.js";
+import { guard } from "./guard.js";
 import { addEvidence, type Investigation, type Snapshot } from "./investigation.js";
 import { readConfig } from "./repo.js";
 
@@ -108,6 +109,7 @@ async function runRetrace(exe: string | null, mappingPath: string, trace: string
   if (!isAbsolute(mappingPath) || !isFile(mappingPath)) {
     return { ok: false, needsInput: "The mapping file was not found: provide its absolute path." };
   }
+  guard("regression-tracer", "retrace", { program: exe, mapping: mappingPath });
   const dir = await mkdtemp(join(tmpdir(), "rt-retrace-"));
   try {
     const traceFile = join(dir, "trace.txt");

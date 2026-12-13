@@ -1,7 +1,8 @@
-import { execFile, type ChildProcess, type ExecFileException } from "node:child_process";
-import { lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve as resolvePath } from "node:path";
-import { git, type GitResult } from "./git.js";
+import { git, isSecretName, type GitResult } from "./git.js";
+import { assertIsolatedCopy, refreshCopyRefs } from "./shield.js";
+import { guard } from "./guard.js";
+import { runProgram, type RunResult } from "./run.js";
 import { addEvidence, type Evidence, type Investigation, type ReusedAnswer, type Snapshot } from "./investigation.js";
 import { sessionSecrets } from "./jira-session.js";
 import { assertInWorktrees, defaultWorktreesDir, restoreCopyFiles } from "./snapshot.js";
@@ -27,46 +28,10 @@ export type BisectAutoStep = BisectStep & {
   stoppedByBudget: boolean;
   /** Why the loop stopped before the end; absent if the bisect completed. */
   stopReason?: string;
-  /** Git control files of the repository that the tested code changed, put back after the run. */
-  gitControlRestored?: string[];
 };
 
 /** Same ceiling as a workflow-gate step. */
 export const MAX_AUTO_BUDGET_MS = 6 * 3_600_000;
-const SHELLS = new Set(["sh", "bash", "dash", "zsh", "ksh", "mksh", "fish", "csh", "tcsh", "ash", "busybox", "cmd", "powershell", "pwsh"]);
-const commandName = (file: string) => file.split(/[\\/]/).at(-1)!.toLowerCase().replace(/[\s.]+$/, "").replace(/\.exe$/, "");
-
-/**
- * The program `env` would start, read as GNU and BSD env read their options: `-u`, `-C`, `-P` and their long
- * forms take a value, `--` ends the options, assignments come before the program. `-S`/`--split-string` would
- * rebuild a command line from one argument: `null` refuses it. `undefined`: no program.
- */
-export function programBehindEnv(args: readonly string[]): string | null | undefined {
-  for (let i = 0; i < args.length; i++) {
-    const a = args[i]!;
-    if (a === "--") return args[i + 1];
-    if (a.startsWith("--")) {
-      if (/^--split-string(=|$)/.test(a)) return null;
-      if (/^--(unset|chdir)$/.test(a)) i++;
-      continue;
-    }
-    if (a.startsWith("-") && a.length > 1) {
-      const letters = a.slice(1);
-      for (let j = 0; j < letters.length; j++) {
-        const c = letters[j]!;
-        if (c === "S") return null;
-        if (c === "u" || c === "C" || c === "P") {
-          if (j === letters.length - 1) i++;
-          break;
-        }
-      }
-      continue;
-    }
-    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(a)) continue;
-    return a;
-  }
-  return undefined;
-}
 
 export type BisectAnswer = "good" | "bad" | "skip";
 
@@ -95,13 +60,8 @@ const IS_WIN = process.platform === "win32";
 const SHA_RE = /^[0-9a-f]{40}$/;
 /** A `git bisect` changes commit: on a large repository, much longer than git()'s default timeout. */
 const GIT_STEP_TIMEOUT_MS = 10 * 60_000;
-const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 const OUTPUT_CAP = 20_000;
-/** After the kill, delay given to the output to close before handing control back anyway. */
-const KILL_GRACE_MS = 3_000;
 const STRIPPED_ENV = new Set(["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"]);
-const SECRET_ENV = new Set(["GITLAB_TOKEN", "JIRA_API_TOKEN", "JIRA_EMAIL"]);
-const SECRET_NAME_RE = /TOKEN|SECRET|PASSWORD|KEY/;
 const REDACTED = "[redacted]";
 /** Any shorter and masking would erase unrelated text: a `1` would make the evidence unreadable. */
 const MIN_SECRET_LENGTH = 8;
@@ -168,19 +128,15 @@ function must(r: GitResult, what: string): void {
 const gitStep = (cwd: string, args: string[]) => git(cwd, args, { timeoutMs: GIT_STEP_TIMEOUT_MS });
 
 /**
- * Only a linked worktree has a git-dir distinct from the common repository. The investigation file may be corrupted:
+ * The copies are separate clones whose git folder is their own `.git`. The investigation file may be corrupted:
  * nothing destructive must be able to target a real repository, even if `inv.snapshots` designates it.
  */
-async function assertLinkedWorktree(cwd: string): Promise<void> {
-  const dir = await git(cwd, ["rev-parse", "--git-dir"]);
-  const common = await git(cwd, ["rev-parse", "--git-common-dir"]);
-  const linked =
-    dir.code === 0 &&
-    common.code === 0 &&
-    dir.stdout.trim() !== "" &&
-    common.stdout.trim() !== "" &&
-    resolvePath(cwd, dir.stdout.trim()) !== resolvePath(cwd, common.stdout.trim());
-  if (!linked) throw new Error(`Bisect refused, this path is not a linked worktree: ${cwd}`);
+const assertOwnCopy = (cwd: string) => assertIsolatedCopy(cwd, git);
+
+function repoPathOf(inv: Investigation, repoId: string): string {
+  const repo = inv.repos.find((r) => r.repoId === repoId);
+  if (!repo) throw new Error(`Unknown repository: ${repoId}`);
+  return repo.path;
 }
 
 /**
@@ -189,14 +145,14 @@ async function assertLinkedWorktree(cwd: string): Promise<void> {
  */
 async function cleanWorktree(snapshot: OwnedSnapshot): Promise<void> {
   assertInWorktrees(snapshot, snapshot.worktreesDir);
-  await assertLinkedWorktree(snapshot.path);
+  await assertOwnCopy(snapshot.path);
   must(await gitStep(snapshot.path, ["clean", "-ffdx"]), "git clean");
   restoreCopyFiles(snapshot);
 }
 
 async function hardReset(snapshot: OwnedSnapshot): Promise<void> {
   assertInWorktrees(snapshot, snapshot.worktreesDir);
-  await assertLinkedWorktree(snapshot.path);
+  await assertOwnCopy(snapshot.path);
   must(await gitStep(snapshot.path, ["reset", "-q", "--hard"]), "git reset");
 }
 
@@ -403,7 +359,7 @@ async function advanceOnPriorAnswers(
     const answer = priorAnswer(inv, owned.repoId, conclusion.sha, assisted.scenario);
     if (!answer) return { conclusion, state };
     if (left <= 0) throw new Error("Bisect refused: the reused answers do not make it advance");
-    await assertLinkedWorktree(owned.path);
+    await assertOwnCopy(owned.path);
     assisted.reused.push(answer);
     persist();
     ({ r, state } = await applyAnswer(owned.path, answer.outcome, conclusion.sha));
@@ -448,7 +404,10 @@ export async function bisectStart(
   if (typeof input.reuseAnswers !== "boolean") throw new Error(`reuseAnswers must be a boolean: ${JSON.stringify(input.reuseAnswers)}`);
   const { scenario, reuseAnswers } = input;
   return exclusive(cwd, async () => {
-    await assertLinkedWorktree(cwd);
+    await assertOwnCopy(cwd);
+    // Names as the repository knows them now: a branch made after the copy was opened is known too.
+    guard("regression-tracer", "refresh_copy_refs", { investigationId: inv.id, repoId: owned.repoId, copy: cwd });
+    await refreshCopyRefs(repoPathOf(inv, owned.repoId), cwd, git);
     const range = await resolveRange(cwd, good, bad);
     await assertNoBisect(cwd);
     await assertTrackedClean(cwd);
@@ -575,7 +534,7 @@ export async function bisectAnswer(
     throw new Error(`Unknown answer: ${JSON.stringify(answer)}`);
   }
   return exclusive(cwd, async () => {
-    await assertLinkedWorktree(cwd);
+    await assertOwnCopy(cwd);
     const current = await readState(cwd);
     if (!current) throw new Error("No bisect in progress in this working copy");
     if (current.untested.length === 0) throw new Error("This bisect is already finished: bisect_confirm if it awaits a culprit, otherwise bisect_abort");
@@ -615,7 +574,7 @@ export async function bisectConfirm(
   const owned = ownedSnapshot(inv, snapshot, worktreesDir);
   const cwd = owned.path;
   return exclusive(cwd, async () => {
-    await assertLinkedWorktree(cwd);
+    await assertOwnCopy(cwd);
     const assisted = entryOf(inv, owned)?.assisted;
     const pending = assisted?.pendingCulprit;
     if (!assisted || pending === undefined) throw new Error("No culprit awaiting confirmation in this working copy");
@@ -645,7 +604,7 @@ export async function bisectAbort(
   const owned = ownedSnapshot(inv, snapshot, worktreesDir);
   const cwd = owned.path;
   return exclusive(cwd, async () => {
-    await assertLinkedWorktree(cwd);
+    await assertOwnCopy(cwd);
     if (!(await readState(cwd))) throw new Error("No bisect in progress in this working copy");
     await hardReset(owned);
     await cleanWorktree(owned);
@@ -659,20 +618,6 @@ export async function bisectAbort(
     addBisectNote(inv, owned.repoId, "abandoned before its end, no culprit");
     return { done: true, worktree: cwd, remainingEstimate: 0 };
   });
-}
-
-interface RunResult {
-  exitCode: number | null;
-  /** Launch failure, signal or output too long: no usable exit code. */
-  failure?: string;
-  timedOut: boolean;
-  stdout: string;
-  stderr: string;
-}
-
-function isSecretName(name: string): boolean {
-  const upper = name.toUpperCase();
-  return SECRET_ENV.has(upper) || SECRET_NAME_RE.test(upper);
 }
 
 /** The code under test, and retrace, receive neither the server's credentials nor its caller's git settings. */
@@ -692,73 +637,9 @@ function redact(text: string): string {
   return values.reduce((out, value) => out.split(value).join(REDACTED), text);
 }
 
-/** Kills the descendants too: a surviving grandchild would keep the output open, and the copy busy. */
-function killTree(child: ChildProcess): void {
-  const pid = child.pid;
-  if (pid === undefined) return;
-  if (IS_WIN) {
-    const taskkill = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe");
-    execFile(taskkill, ["/pid", String(pid), "/T", "/F"], { windowsHide: true }, () => undefined);
-    return;
-  }
-  try {
-    process.kill(-pid, "SIGKILL");
-  } catch {
-    child.kill("SIGKILL");
-  }
-}
-
-function resultOf(error: ExecFileException | null, stdout: string, stderr: string, timedOut: boolean): RunResult {
-  if (!error) return { exitCode: 0, timedOut, stdout, stderr };
-  if (typeof error.code === "number" && !error.signal) return { exitCode: error.code, timedOut, stdout, stderr };
-  return { exitCode: null, failure: error.signal ? `signal ${error.signal}` : error.message, timedOut, stdout, stderr };
-}
-
-/**
- * No shell. On Windows, killing a process gives code 1: for the budget, only `timedOut` says what
- * happened; a stop coming from elsewhere stays indistinguishable, hence the culprit confirmation.
- */
+/** No shell; see run.ts. */
 function runCommand(command: string[], cwd: string, limitMs: number): Promise<RunResult> {
-  return new Promise((resolve) => {
-    let timedOut = false;
-    let settled = false;
-    const timers: NodeJS.Timeout[] = [];
-    const settle = (result: RunResult) => {
-      if (settled) return;
-      settled = true;
-      timers.forEach(clearTimeout);
-      resolve(result);
-    };
-
-    // `detached` creates the process group that killTree targets outside Windows.
-    const options = {
-      cwd,
-      env: commandEnv(),
-      windowsHide: true,
-      detached: !IS_WIN,
-      maxBuffer: MAX_OUTPUT_BYTES,
-      encoding: "utf8" as const,
-    };
-    let child: ChildProcess;
-    try {
-      child = execFile(command[0]!, command.slice(1), options, (error, stdout, stderr) => {
-        settle(resultOf(error, stdout, stderr, timedOut));
-      });
-    } catch (e) {
-      settle({ exitCode: null, failure: (e as Error).message, timedOut, stdout: "", stderr: "" });
-      return;
-    }
-    child.stdin?.end();
-    timers.push(
-      setTimeout(() => {
-        timedOut = true;
-        killTree(child);
-        timers.push(
-          setTimeout(() => settle({ exitCode: null, failure: "forced stop", timedOut, stdout: "", stderr: "" }), KILL_GRACE_MS),
-        );
-      }, limitMs),
-    );
-  });
+  return runProgram(command[0]!, command.slice(1), { cwd, env: commandEnv(), limitMs });
 }
 
 /** Masks before cutting: a secret straddling the limit must not come out half-revealed. The end carries the failure. */
@@ -774,13 +655,7 @@ function checkAutoInput(command: string[], budgetMs: number, expectedFailure: st
     throw new Error(`Invalid budget: ${String(budgetMs)}`);
   }
   if (budgetMs > MAX_AUTO_BUDGET_MS) throw new Error(`Budget above ${MAX_AUTO_BUDGET_MS / 3_600_000} hours refused: ${String(budgetMs)}`);
-  // Stops a mistake, not a hostile command: the tested program itself does what it wants.
-  const head = commandName(command[0]!);
-  const started = head === "env" ? programBehindEnv(command.slice(1)) : command[0];
-  if (started === null) throw new Error(`env -S/--split-string refused in an automatic bisect command: ${redact(JSON.stringify(command))}`);
-  if (started === undefined || SHELLS.has(commandName(started))) {
-    throw new Error(`No shell at the head of an automatic bisect command: ${redact(JSON.stringify(command))}`);
-  }
+  // Any program runs, a shell included: what runs is exactly the array shown in the bisect_auto approval prompt.
   if (expectedFailure !== undefined && (typeof expectedFailure !== "string" || expectedFailure === "")) {
     throw new Error(`Invalid expectedFailure: ${redact(JSON.stringify(expectedFailure) ?? "")}`);
   }
@@ -865,6 +740,9 @@ async function testCommit(run: AutoRun, sha: string): Promise<{ answer: BisectAn
   await cleanWorktree(run.snapshot);
   await assertTrackedClean(run.cwd);
   const before = await workspace(run.cwd);
+  guard("regression-tracer", "bisect_auto", { investigationId: run.inv.id, repoId: run.snapshot.repoId, sha, command: run.storedCommand });
+  // The copy is a clone of its own: what this test does to its git folder never reaches the user's repository,
+  // and the shield reads the copy's filters again before the next checkout.
   const result = await runCommand(run.command, run.cwd, left);
   const after = await workspace(run.cwd);
   const answer = answerOf(result, run.expectedFailure);
@@ -1004,93 +882,6 @@ async function restoreWorktree(snapshot: OwnedSnapshot, origin: string): Promise
   }
 }
 
-/**
- * The copy is a linked worktree: it shares `config`, `hooks/` and `info/attributes` with the user's repository.
- * Code run by the bisect could plant a hook or a filter there that the user's next commit would run. Everything
- * is read and put back with lstat: a link is recorded as a link and replaced, never followed.
- */
-type ControlEntry = { kind: "file"; data: Buffer; mode: number } | { kind: "link"; target: string } | { kind: "dir" } | { kind: "other" } | null;
-
-interface GitControl {
-  dir: string;
-  files: Map<string, ControlEntry>;
-  hooksDir: ControlEntry;
-  /** Only when `hooks` was a real folder. */
-  hooks: Map<string, ControlEntry>;
-}
-
-function entryAt(p: string): ControlEntry {
-  const st = lstatSync(p, { throwIfNoEntry: false });
-  if (!st) return null;
-  if (st.isSymbolicLink()) return { kind: "link", target: readlinkSync(p) };
-  if (st.isFile()) return { kind: "file", data: readFileSync(p), mode: st.mode };
-  if (st.isDirectory()) return { kind: "dir" };
-  return { kind: "other" };
-}
-
-function sameEntry(a: ControlEntry, b: ControlEntry): boolean {
-  if (a === null || b === null) return a === b;
-  if (a.kind !== b.kind) return false;
-  if (a.kind === "file" && b.kind === "file") return a.mode === b.mode && a.data.equals(b.data);
-  if (a.kind === "link" && b.kind === "link") return a.target === b.target;
-  return true;
-}
-
-/** Removes what is at `p` without following it (a link goes, not its target), then recreates the entry. */
-function putEntry(p: string, e: ControlEntry): void {
-  rmSync(p, { recursive: true, force: true });
-  if (e === null || e.kind === "other") return;
-  if (e.kind === "file") writeFileSync(p, e.data, { mode: e.mode, flag: "wx" });
-  else if (e.kind === "link") symlinkSync(e.target, p);
-  else mkdirSync(p);
-}
-
-async function readGitControl(cwd: string): Promise<GitControl> {
-  const common = await git(cwd, ["rev-parse", "--git-common-dir"]);
-  must(common, "git rev-parse --git-common-dir");
-  const dir = resolvePath(cwd, common.stdout.trim());
-  const files = new Map<string, ControlEntry>(["config", join("info", "attributes")].map((f) => [f, entryAt(join(dir, f))]));
-  const hooksDir = entryAt(join(dir, "hooks"));
-  const hooks = new Map<string, ControlEntry>();
-  if (hooksDir?.kind === "dir") {
-    for (const name of readdirSync(join(dir, "hooks"))) hooks.set(name, entryAt(join(dir, "hooks", name)));
-  }
-  return { dir, files, hooksDir, hooks };
-}
-
-/** Puts back what changed and returns the paths, relative to the git folder. */
-function restoreGitControl(before: GitControl): string[] {
-  const changed: string[] = [];
-  for (const [file, entry] of before.files) {
-    const p = join(before.dir, file);
-    if (sameEntry(entryAt(p), entry)) continue;
-    changed.push(file.split("\\").join("/"));
-    putEntry(p, entry);
-  }
-  const hooksDir = join(before.dir, "hooks");
-  if (before.hooksDir?.kind !== "dir") {
-    if (!sameEntry(entryAt(hooksDir), before.hooksDir)) {
-      changed.push("hooks");
-      putEntry(hooksDir, before.hooksDir);
-    }
-    return changed;
-  }
-  if (entryAt(hooksDir)?.kind !== "dir") {
-    changed.push("hooks");
-    putEntry(hooksDir, { kind: "dir" });
-  }
-  // A real folder now: listing it follows no link.
-  const present = readdirSync(hooksDir);
-  for (const name of new Set([...present, ...before.hooks.keys()])) {
-    const p = join(hooksDir, name);
-    const old = before.hooks.get(name) ?? null;
-    if (sameEntry(entryAt(p), old)) continue;
-    changed.push(`hooks/${name}`);
-    putEntry(p, old);
-  }
-  return changed;
-}
-
 export async function bisectAuto(
   inv: Investigation,
   snapshot: Snapshot,
@@ -1104,13 +895,17 @@ export async function bisectAuto(
   const owned = ownedSnapshot(inv, snapshot, worktreesDir);
   const cwd = owned.path;
   checkAutoInput(command, budgetMs, expectedFailure);
+  const storedCommand = command.map(redact);
+  guard("regression-tracer", "bisect_auto_start", { investigationId: inv.id, repoId: owned.repoId, good, bad, command: storedCommand });
   return exclusive(cwd, async () => {
-    await assertLinkedWorktree(cwd);
+    await assertOwnCopy(cwd);
+    // Names as the repository knows them now: a branch made after the copy was opened is known too.
+    guard("regression-tracer", "refresh_copy_refs", { investigationId: inv.id, repoId: owned.repoId, copy: cwd });
+    await refreshCopyRefs(repoPathOf(inv, owned.repoId), cwd, git);
     const range = await resolveRange(cwd, good, bad);
     await assertNoBisect(cwd);
     await assertTrackedClean(cwd);
 
-    const storedCommand = command.map(redact);
     const run: AutoRun = {
       inv,
       snapshot: owned,
@@ -1126,18 +921,12 @@ export async function bisectAuto(
       badBoundExit: null,
     };
     const origin = (await git(cwd, ["rev-parse", "HEAD"])).stdout.trim();
-    const control = await readGitControl(cwd);
     let result: BisectAutoStep;
     try {
       const stop = await verifyBounds(run, range.good, range.bad);
       result = stop ? stopped(run, stop) : await autoLoop(run, range.good, range.bad);
     } catch (e) {
       result = stopped(run, stopAuto(run, redact((e as Error).message)));
-    }
-    const restored = restoreGitControl(control);
-    if (restored.length > 0) {
-      addNote(inv, `automatic bisect: the tested code changed git control files of the repository, restored: ${restored.join(", ")}`);
-      result = { ...result, gitControlRestored: restored };
     }
     const failure = await restoreWorktree(owned, origin);
     if (failure) addNote(inv, `automatic bisect: restoring the copy failed: ${failure}`);

@@ -2,6 +2,7 @@
 // Also regenerates THIRD_PARTY_NOTICES.md from the npm packages that ended up inside the bundles,
 // because their licences require their copyright notice to travel with the bundled code.
 import { build } from "esbuild";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -64,3 +65,8 @@ const out = [
 ].join("\n");
 writeFileSync(join(root, "THIRD_PARTY_NOTICES.md"), out);
 console.log(`THIRD_PARTY_NOTICES.md: ${list.length} packages`);
+
+// What a user compares with the release notes, and what CI compares with a fresh build of the sources.
+const sums = servers.map((name) => `${createHash("sha256").update(readFileSync(join(root, "bundle", `${name}.mjs`))).digest("hex")}  ${name}.mjs`);
+writeFileSync(join(root, "bundle", "SHA256SUMS"), `${sums.join("\n")}\n`);
+console.log("bundle/SHA256SUMS written");

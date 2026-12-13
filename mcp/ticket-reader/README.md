@@ -44,11 +44,11 @@ Run `ticket_providers` to see what is configured and what is missing.
 Jira has no token mode. It is read with the session of a Chromium window where you log in yourself, SSO and MFA included, on REST v2 (`/rest/api/2`). Set `JIRA_BASE_URL` (the Claude Code plugin asks for it when you enable it, `node scripts/setup.mjs` asks for it, and the value is always yours: it is never built in). Then once, by hand, in the folder that contains `bundle/`: the plugin folder for the Claude Code plugin (a new folder per version under `~/.claude/plugins/cache/`, so repeat after an update), or the root of your clone. Run it in `mcp/ticket-reader` only if you start the server from source:
 
 ```bash
-npm install playwright
+npm install playwright@1.64.1
 npx playwright install chromium
 ```
 
-Playwright is an optional dependency. If it or Chromium is missing, the read fails with a message naming those two commands.
+Playwright is an optional dependency, used only at version 1.64.1: another version is refused with a message naming the command that installs the right one. If it or Chromium is missing, the read fails with a message naming those two commands.
 
 - **First read.** With no saved session, a Chromium window opens on the Jira home page. The server neither types nor reads any password: it polls `/rest/api/2/myself` every 2 seconds and closes the window as soon as Jira names someone. Later reads run headless from the saved profile. The first `ticket_read` may wait up to `JIRA_LOGIN_TIMEOUT_S`; the MCP client has its own call timeout, to set above it (`MCP_TOOL_TIMEOUT` for Claude Code, in milliseconds).
 - **One window per failure, per process.** After a window without a login, no other one opens until the MCP server is restarted (`/mcp` in Claude Code). A read that succeeds re-arms the next window.

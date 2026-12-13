@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createBrowserProvider, defaultProfileDir, profileHasSession, type BrowserOptions } from "../src/jira-browser.js";
+import { createBrowserProvider, defaultProfileDir, LOGIN_MARKER, profileHasSession, type BrowserOptions } from "../src/jira-browser.js";
 
 const BASE = "https://jira.corp.example";
 const PROBE = `${BASE}/rest/api/2/myself`;
@@ -19,6 +19,8 @@ function profile(withSession: boolean): string {
   if (withSession) {
     mkdirSync(join(dir, "Default", "Network"), { recursive: true });
     writeFileSync(join(dir, "Default", "Network", "Cookies"), "");
+    // As written at the last login: a session without it counts as expired.
+    writeFileSync(join(dir, LOGIN_MARKER), new Date().toISOString());
   }
   return dir;
 }

@@ -1,11 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
-import { chmodSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { CHECKLISTS, type CommandKey, type Step, type Workflow } from "./checklists.js";
 import { controlKind, hasLintCount, isTestPath, parseTests, parseWarnings, readJunitXml, type TestCounts, type Warnings } from "./counts.js";
 import { baseName, checkCommand, commandKey, DEFAULT_TIMEOUT_MS, runCommand, storedOutput } from "./exec.js";
-import { git } from "./git.js";
+import { git, readControl, restoreControl } from "./git.js";
+import { guard } from "./guard.js";
 import { maskArgv, redact } from "./secrets.js";
 
 export { parseWarnings };
@@ -176,8 +177,8 @@ export function stepOf(gate: Gate, id: string): Step {
   return step;
 }
 
-export async function gitOut(repo: string, args: string[], opts: { env?: NodeJS.ProcessEnv } = {}): Promise<string> {
-  const r = await git(repo, args, opts);
+export async function gitOut(repo: string, args: string[]): Promise<string> {
+  const r = await git(repo, args);
   if (r.code !== 0) throw new Error(`git ${args[0]} failed: ${r.stderr.trim()}`);
   return r.stdout;
 }
@@ -208,30 +209,8 @@ function expandNested(repo: string, path: string): string[] {
     .flatMap((d) => expandNested(repo, `${path}${d.name}${d.isDirectory() ? "/" : ""}`));
 }
 
-const FILTER_NAME_RE = /^[A-Za-z0-9._-]+$/;
-
-/**
- * The config's `clean` filters would run on `status` and `diff`. Emptied, git runs nothing. Passed through
- * the environment, where key and value stay separate: a name containing `=` could not fool `-c`. A name outside
- * the safe alphabet is refused outright.
- */
-export async function noFilters(repo: string): Promise<NodeJS.ProcessEnv> {
-  const r = await git(repo, ["config", "-z", "--name-only", "--get-regexp", "^filter\\."]);
-  const names = new Set(r.stdout.split("\0").filter(Boolean).map((key) => key.split(".").slice(1, -1).join(".")));
-  const keys = [...names].flatMap((n) => {
-    if (!FILTER_NAME_RE.test(n)) throw new Error(`Git filter with a refused name: ${JSON.stringify(n)}`);
-    return [["clean", ""], ["smudge", ""], ["process", ""], ["required", "false"]].map(([k, v]) => [`filter.${n}.${k}`, v] as const);
-  });
-  const env: NodeJS.ProcessEnv = { GIT_CONFIG_COUNT: String(keys.length) };
-  keys.forEach(([key, value], i) => {
-    env[`GIT_CONFIG_KEY_${i}`] = key;
-    env[`GIT_CONFIG_VALUE_${i}`] = value;
-  });
-  return env;
-}
-
-/** `status` would run a submodule's filters: we read its commit, under neutral filters, and its files directly. */
-async function submoduleState(repo: string, safe: NodeJS.ProcessEnv): Promise<{ state: string; files: string[] }> {
+/** `status` would enter submodules: we read each one's commit (the shield empties its filters) and its files directly. */
+async function submoduleState(repo: string): Promise<{ state: string; files: string[] }> {
   const links = (await gitOut(repo, ["ls-files", "-s", "-z"])).split("\0").filter((e) => e.startsWith("160000 "));
   const parts: string[] = [];
   const files: string[] = [];
@@ -241,7 +220,7 @@ async function submoduleState(repo: string, safe: NodeJS.ProcessEnv): Promise<{ 
     parts.push(link);
     if (lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) files.push(...expandNested(repo, `${path}/`));
     if (!lstatSync(join(dir, ".git"), { throwIfNoEntry: false })) continue;
-    parts.push((await gitOut(dir, ["rev-parse", "HEAD"], { env: { ...safe, ...(await noFilters(dir)) } })).trim());
+    parts.push((await gitOut(dir, ["rev-parse", "HEAD"])).trim());
   }
   return { state: parts.join("\0"), files };
 }
@@ -259,10 +238,9 @@ const KEEP_OUT = [".", ":(exclude).proofbench"];
 export async function repoState(repo: string, watchIgnored: readonly string[] = []): Promise<RepoState> {
   await refuseFlaggedIndex(repo);
   const sha = (await gitOut(repo, ["rev-parse", "--verify", "HEAD"])).trim();
-  const safe = await noFilters(repo);
-  const status = await gitOut(repo, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignore-submodules=all", "--", ...KEEP_OUT], { env: safe });
-  const diff = await gitOut(repo, ["diff", "HEAD", "--binary", "--no-color", "--no-ext-diff", "--no-textconv", "--ignore-submodules=all", "--", ...KEEP_OUT], { env: safe });
-  const submodules = await submoduleState(repo, safe);
+  const status = await gitOut(repo, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignore-submodules=all", "--", ...KEEP_OUT]);
+  const diff = await gitOut(repo, ["diff", "HEAD", "--binary", "--no-color", "--no-ext-diff", "--no-textconv", "--ignore-submodules=all", "--", ...KEEP_OUT]);
+  const submodules = await submoduleState(repo);
   // Only .gitignore excludes: a file hidden by .git/info/exclude does not escape the hash.
   const listed = (await gitOut(repo, ["ls-files", "-o", "--exclude-per-directory=.gitignore", "-z"])).split("\0");
   const watched = watchIgnored.length === 0 ? [] : (await gitOut(repo, ["ls-files", "-o", "-i", "--exclude-standard", "-z", "--", ...watchIgnored.map((p) => `:(literal)${p}`)])).split("\0");
@@ -354,6 +332,49 @@ export async function startGate(input: StartInput, root?: string) {
   return { gateId: gate.id, workflow: gate.workflow, repo, sha: gate.sha, steps, missingCommands, recentGates, ...(gate.stagingHosts ? { stagingHosts: gate.stagingHosts } : {}) };
 }
 
+/** Repositories with a run in progress in this process: the tested code cannot delete this one. */
+const running = new Set<string>();
+
+/**
+ * One run of tested code at a time per repository: in this process, a set in memory; across servers, a file in the
+ * git folder holding the pid, taken over only when that process is gone. The file is in the snapshot, so a run
+ * that deletes it gets it back at the restore.
+ */
+function lockRun(gitDir: string): () => void {
+  const key = realpathSync(gitDir);
+  const file = join(gitDir, "proofbench-run");
+  const busy = (who: string) => new Error(`Another run is in progress in this repository (${who}): run one step at a time. If no run is in progress, delete ${file}.`);
+  if (running.has(key)) throw busy("in this server");
+  for (let attempt = 0; ; attempt++) {
+    try {
+      writeFileSync(file, String(process.pid), { flag: "wx", mode: 0o600 });
+      break;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST" || attempt > 2) throw e;
+      let holder = NaN;
+      try {
+        holder = Number(readFileSync(file, "utf8").trim());
+      } catch {
+        continue;
+      }
+      let alive = false;
+      try {
+        process.kill(holder, 0);
+        alive = Number.isSafeInteger(holder) && holder > 0;
+      } catch (err) {
+        alive = (err as NodeJS.ErrnoException).code === "EPERM";
+      }
+      if (alive) throw busy(`process ${holder}`);
+      rmSync(file, { force: true });
+    }
+  }
+  running.add(key);
+  return () => {
+    running.delete(key);
+    rmSync(file, { force: true });
+  };
+}
+
 export async function runStep(gate: Gate, stepId: string, timeoutMs: number = DEFAULT_TIMEOUT_MS) {
   const step = stepOf(gate, stepId);
   if (step.kind !== "run") throw new Error(`Judged step: use gate_note (${step.id})`);
@@ -364,8 +385,29 @@ export async function runStep(gate: Gate, stepId: string, timeoutMs: number = DE
   const state = await repoState(gate.repo, gate.watchIgnored);
   refuseLateBefore(gate, step, state);
   checkCommand(command, gate.repo);
+  guard("workflow-gate", "gate_run", { gateId: gate.id, step: step.id, repo: gate.repo, command: maskArgv(command) });
+  // Two runs at once would each put back what the other one's code planted after it recorded: the lock is taken
+  // before the snapshot.
+  const release = lockRun(resolve(gate.repo, (await gitOut(gate.repo, ["rev-parse", "--git-common-dir"])).trim()));
+  let control: Awaited<ReturnType<typeof readControl>>;
+  try {
+    control = await readControl(gate.repo);
+  } catch (e) {
+    release();
+    throw e;
+  }
   const started = Date.now();
-  const r = await runCommand(command, gate.repo, timeoutMs);
+  let r: Awaited<ReturnType<typeof runCommand>>;
+  let gitControlRestored: string[];
+  try {
+    r = await runCommand(command, gate.repo, timeoutMs);
+  } finally {
+    try {
+      gitControlRestored = await restoreControl(control);
+    } finally {
+      release();
+    }
+  }
   const text = `${r.stdout}\n${r.stderr}`;
   const usable = step.command === "lint" && r.exitCode !== null;
   const tests = step.command === "test" || step.command === "failingTest" ? await readCounts(gate.repo, text, started) : null;
@@ -377,7 +419,17 @@ export async function runStep(gate: Gate, stepId: string, timeoutMs: number = DE
     ...(usable ? { warnings: parseWarnings(text, gate.lintMarker) } : {}),
     ...(tests ? { tests } : {}),
   });
-  return { step: step.id, exitCode: proof.exitCode, ok: meets(step, proof), expected: step.expect, warnings: proof.warnings, tests: proof.tests, failure: proof.failure, output: proof.output };
+  return {
+    step: step.id,
+    exitCode: proof.exitCode,
+    ok: meets(step, proof),
+    expected: step.expect,
+    warnings: proof.warnings,
+    tests: proof.tests,
+    failure: proof.failure,
+    output: proof.output,
+    ...(gitControlRestored.length > 0 ? { gitControlRestored } : {}),
+  };
 }
 
 /** The output first; otherwise the JUnit XML files this run just wrote, usually ignored by git. */
@@ -484,7 +536,7 @@ function commandFiles(gate: Gate): Set<string> {
 /** Adding a case to a test file is normal work; a removed or changed line is not. */
 async function onlyAdditions(repo: string, sha: string, path: string): Promise<boolean> {
   const args = ["diff", "--numstat", "--no-ext-diff", "--no-textconv", sha, "--", `:(literal)${path}`];
-  const [, deleted] = (await gitOut(repo, args, { env: await noFilters(repo) })).split("\t");
+  const [, deleted] = (await gitOut(repo, args)).split("\t");
   return deleted === "0";
 }
 
@@ -497,7 +549,7 @@ function commandFilesHash(gate: Gate): string {
 /** Anything that is not ordinary source and has changed since the first before-proof caps the score at 9. */
 async function controlChanges(gate: Gate, base: Proof, proofs: readonly Proof[], state: RepoState, ev: Evaluation): Promise<void> {
   const repo = gate.repo;
-  const tokens = (await gitOut(repo, ["diff", "--name-status", "--find-renames", "-z", "--no-ext-diff", "--no-textconv", "--ignore-submodules=all", base.sha], { env: await noFilters(repo) })).split("\0").filter(Boolean);
+  const tokens = (await gitOut(repo, ["diff", "--name-status", "--find-renames", "-z", "--no-ext-diff", "--no-textconv", "--ignore-submodules=all", base.sha])).split("\0").filter(Boolean);
   const changes: [string, string][] = [];
   for (let i = 0; i < tokens.length; ) {
     const status = tokens[i] as string;

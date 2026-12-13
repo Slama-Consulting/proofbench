@@ -40,58 +40,10 @@ describe("investigation files are sealed by the server that wrote them", () => {
     expect(() => loadInvestigation(inv.id, root)).toThrow(/modified outside the server/);
   });
 
-  it("reloads an investigation it did not write, marks it unsealed, then seals it", () => {
+  it("refuses an investigation it did not write: an investigation does not survive a restart", () => {
     const root = join(tmp(), "inv");
     const id = writtenElsewhere(root, 2);
-    const inv = loadInvestigation(id, root);
-    expect(inv.unsealed).toMatchObject({ evidenceCount: 2 });
-    const onDisk = JSON.parse(readFileSync(fileOf(root, id), "utf8"));
-    onDisk.evidence = [];
-    writeFileSync(fileOf(root, id), JSON.stringify(onDisk));
-    expect(() => loadInvestigation(id, root)).toThrow(/modified outside the server/);
-  });
-
-  it("keeps the largest unsealed evidence count across several reloads", () => {
-    const root = join(tmp(), "inv");
-    const id = writtenElsewhere(root, 3);
-    const inv = loadInvestigation(id, root);
-    addEvidence(inv, { kind: "execution", summary: "later", source: "test", data: null, untrusted: false });
-    saveInvestigation(inv, root);
-    expect(loadInvestigation(id, root).unsealed).toMatchObject({ evidenceCount: 3 });
-  });
-
-  it("says in the report which evidence was not protected", async () => {
-    const { path, shas } = await makeRepo({
-      commits: [
-        { files: { "a.txt": "1" }, message: "A" },
-        { files: { "a.txt": "2" }, message: "B" },
-      ],
-    });
-    const root = tmp();
-    const inv: Investigation = {
-      id: randomUUID(),
-      repos: [{ repoId: "app", path, forge: "unknown", capabilities: { mrLookup: false, tickets: false }, misses: [] }],
-      evidence: [],
-      startMode: "exact_version",
-      intermittent: false,
-      snapshots: [],
-      coverage: { examined: ["a.txt"], notExamined: ["module b"] },
-      unsealed: { at: "2026-12-13T10:00:00.000Z", evidenceCount: 2 },
-    };
-    const culprit = addEvidence(inv, { kind: "execution", summary: "bad", source: "test", data: { scenario: "s" }, untrusted: false, subject: { sha: shas[1]!, outcome: "culprit" } }).id;
-    const good = addEvidence(inv, { kind: "execution", summary: "good", source: "test", data: { scenario: "s" }, untrusted: false, subject: { sha: shas[0]!, outcome: "good" } }).id;
-    const r = await submitVerdict(inv, "app", {
-      origin: "PROVEN_REGRESSION",
-      goodStateEvidenceId: good,
-      candidates: [{ sha: shas[1]!, evidenceIds: [culprit] }],
-      fixes: [],
-      noProposedFixReason: "not asked",
-      observed: ["o"],
-      inferred: ["i"],
-      unknown: ["u"],
-    }, { root: join(root, "inv"), worktreesDir: join(root, "wt") });
-    if (!r.ok) throw new Error(r.errors.join(", "));
-    expect(readFileSync(r.markdownPath, "utf8")).toMatch(/E1–E2 .*without the server's seal/);
+    expect(() => loadInvestigation(id, root)).toThrow(/not written by this server/);
   });
 
   it.skipIf(process.platform === "win32")("writes the investigations folder and files for the owner only", () => {

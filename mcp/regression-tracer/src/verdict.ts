@@ -456,47 +456,103 @@ function isIncomplete(fix: ProposedFix): boolean {
   );
 }
 
-/** Evidence written by link_change and check_fix: the only sources of an MR, a ticket or a branch. */
-const TOOL_SOURCES = /^(gitlab:|links:|git cat-file blob )/;
+/** Evidence written by link_change: the only source of an MR, a ticket or a branch for a commit. */
+const LINK_SOURCES = /^(gitlab:merge_request$|links:)/;
+/** An open MR found by its text: it may only name itself, on a FIX_ANNOUNCED line. */
+const ANNOUNCEMENT_SOURCE = "gitlab:merge_requests?state=opened";
+const READING_SOURCE = "git cat-file blob ";
 
-type MrLike = { iid?: unknown; sourceBranch?: unknown };
+type MrLike = { iid?: unknown; sourceBranch?: unknown; state?: unknown };
 
-/** MR numbers, ticket keys and branches that the tools returned, read from their fields, never from free text. */
-function toolMetadata(e: Evidence): { mrs: Set<string>; tickets: Set<string>; branches: Set<string> } {
-  const out = { mrs: new Set<string>(), tickets: new Set<string>(), branches: new Set<string>() };
-  if (e.kind === "attestation" || !TOOL_SOURCES.test(e.source)) return out;
-  const data = (e.data ?? {}) as { mr?: MrLike; claimedBy?: MrLike[]; key?: unknown };
-  for (const mr of [data.mr, ...(Array.isArray(data.claimedBy) ? data.claimedBy : [])]) {
-    if (!mr || typeof mr !== "object") continue;
-    if (typeof mr.iid === "number") out.mrs.add(String(mr.iid));
-    if (typeof mr.sourceBranch === "string") out.branches.add(mr.sourceBranch);
-  }
-  if (typeof data.key === "string") out.tickets.add(data.key);
+export interface LinkMetadata {
+  /** The commit link_change looked up: the values hold for it alone. Absent: an announcement, about no commit. */
+  sha?: string;
+  repoId?: string;
+  /** The MR is merged: only then is it a fix present on a target. */
+  merged: boolean;
+  mrs: Set<string>;
+  tickets: Set<string>;
+  branches: Set<string>;
+}
+
+/** MR number, ticket key and branch that the tools returned, read from their fields, never from free text. */
+export function linkMetadata(e: Evidence): LinkMetadata | null {
+  if (e.kind === "attestation") return null;
+  const announcement = e.source === ANNOUNCEMENT_SOURCE;
+  if (!announcement && !LINK_SOURCES.test(e.source)) return null;
+  const data = (e.data ?? {}) as { sha?: unknown; repoId?: unknown; mr?: MrLike; key?: unknown };
+  const sha = typeof data.sha === "string" && /^[0-9a-f]{40}$/i.test(data.sha) ? data.sha : undefined;
+  if (!announcement && sha === undefined) return null;
+  const mr = data.mr && typeof data.mr === "object" ? data.mr : undefined;
+  const out: LinkMetadata = { ...(announcement ? {} : { sha }), merged: mr?.state === "merged", mrs: new Set(), tickets: new Set(), branches: new Set() };
+  if (typeof data.repoId === "string") out.repoId = data.repoId;
+  if (typeof mr?.iid === "number") out.mrs.add(String(mr.iid));
+  if (typeof mr?.sourceBranch === "string") out.branches.add(mr.sourceBranch);
+  if (!announcement && typeof data.key === "string") out.tickets.add(data.key);
   return out;
 }
 
-/**
- * A merge request, a ticket or a branch named by the verdict must be one that link_change or check_fix returned
- * in an evidence the line cites, as a whole value: the model does not get to write one, not even in an attestation.
- */
-function metadataInEvidence(inv: Investigation, line: { mr?: string; ticket?: string; branch?: string; evidenceIds: string[] }): boolean {
-  const found = line.evidenceIds.flatMap((id) => {
+type Field = "mrs" | "tickets" | "branches";
+
+/** Each MR, ticket and branch the line names, as a whole value, with the evidence that returned it. */
+function backing(inv: Investigation, line: { mr?: string; ticket?: string; branch?: string; evidenceIds: string[] }, repoId: string | undefined): { field: Field; links: LinkMetadata[] }[] {
+  const links = line.evidenceIds.flatMap((id) => {
     const e = inv.evidence.find((x) => x.id === id);
-    return e ? [toolMetadata(e)] : [];
+    const m = e ? linkMetadata(e) : null;
+    // An announcement names no commit that could tie it to a repository: it must say which one it was found in.
+    const inRepo = repoId === undefined || m?.repoId === repoId || (m?.repoId === undefined && m?.sha !== undefined);
+    return m && inRepo ? [m] : [];
   });
-  const has = (pick: (m: ReturnType<typeof toolMetadata>) => Set<string>, value: string) => found.some((m) => pick(m).has(value));
-  const mr = line.mr?.trim();
-  if (mr && !has((m) => m.mrs, mr.replace(/^!/, ""))) return false;
-  const ticket = line.ticket?.trim();
-  if (ticket && !has((m) => m.tickets, ticket)) return false;
-  const branch = line.branch?.trim();
-  if (branch && !has((m) => m.branches, branch)) return false;
-  return true;
+  const wanted: [Field, string | undefined][] = [
+    ["mrs", line.mr?.trim().replace(/^!/, "")],
+    ["tickets", line.ticket?.trim()],
+    ["branches", line.branch?.trim()],
+  ];
+  return wanted.filter(([, value]) => value).map(([field, value]) => ({ field, links: links.filter((m) => m[field].has(value!)) }));
+}
+
+/** The commits that check_fix found as fixes of this target, in readings the line cites. */
+function fixCommitsOf(inv: Investigation, line: FixLine, repoId: string | undefined): string[] {
+  return line.evidenceIds.flatMap((id) => {
+    const e = inv.evidence.find((x) => x.id === id);
+    if (!e || !e.source.startsWith(READING_SOURCE)) return [];
+    const data = (e.data ?? {}) as { target?: unknown; repoId?: unknown; candidateFixes?: unknown };
+    if (data.target !== line.target.trim() || (repoId !== undefined && data.repoId !== repoId) || !Array.isArray(data.candidateFixes)) return [];
+    return data.candidateFixes.flatMap((c) => (typeof (c as { sha?: unknown })?.sha === "string" ? [(c as { sha: string }).sha] : []));
+  });
+}
+
+/**
+ * For each MR, ticket and branch of a fix line, the fix commits whose link_change returned it: a commit check_fix
+ * found as a fix of that target, and for an MR or its branch, a merged MR. On a FIX_ANNOUNCED line, an open MR that
+ * announces the fix also names itself, with no commit. The commits are checked against the target's history when
+ * the report is written (METADATA_NOT_ON_TARGET).
+ */
+export function fixMetadataCommits(inv: Investigation, line: FixLine, repoId?: string): { announced: boolean; shas: string[] }[] {
+  const fixes = fixCommitsOf(inv, line, repoId);
+  return backing(inv, line, repoId).map(({ field, links }) => {
+    const announced = line.status === "FIX_ANNOUNCED" && links.some((m) => m.sha === undefined);
+    const shas = links.filter((m) => m.sha !== undefined && fixes.some((f) => sameCommit(f, m.sha!)) && (field === "tickets" || m.merged)).map((m) => m.sha!);
+    return { announced, shas };
+  });
+}
+
+/**
+ * A merge request, a ticket or a branch named by the verdict must come from the tools, as a whole value, in
+ * evidence the line cites: the model does not get to write one, not even in an attestation. For a candidate, that
+ * evidence is link_change's on the candidate commit itself, in this repository. For a fix line, see
+ * `fixMetadataCommits`.
+ */
+function metadataErrors(inv: Investigation, v: Verdict, repoId: string | undefined): string[] {
+  const candidates = v.candidates.some((c) => backing(inv, c, repoId).some(({ links }) => !links.some((m) => m.sha !== undefined && sameCommit(m.sha, c.sha))));
+  const fixes = v.fixes.some((f) => fixMetadataCommits(inv, f, repoId).some(({ announced, shas }) => !announced && shas.length === 0));
+  return candidates || fixes ? ["METADATA_NOT_IN_EVIDENCE"] : [];
 }
 
 export function validateVerdict(
   inv: Investigation,
   v: Verdict,
+  repoId?: string,
 ): { ok: true } | { ok: false; errors: string[] } {
   const errors: string[] = [];
 
@@ -524,7 +580,7 @@ export function validateVerdict(
 
   const targets = v.fixes.map((line) => line.target.trim());
   if (new Set(targets).size < targets.length) errors.push("DUPLICATE_TARGET");
-  if ([...v.candidates, ...v.fixes].some((line) => !metadataInEvidence(inv, line))) errors.push("METADATA_NOT_IN_EVIDENCE");
+  errors.push(...metadataErrors(inv, v, repoId));
 
   errors.push(
     ...goodStateErrors(inv, v),

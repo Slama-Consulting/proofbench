@@ -38998,7 +38998,7 @@ var REQUEST_TIMEOUT_MS = 1e4;
 var MAX_BODY_BYTES = 2 * 1024 * 1024;
 var MAX_REQUESTS_PER_CALL = 30;
 var MAX_REDIRECTS = 3;
-var USER_AGENT = "docs-lookup/0.1.0";
+var USER_AGENT = "docs-lookup/0.6.0";
 function isLocalHostname(hostname3) {
   const h = hostname3.toLowerCase();
   return h === "localhost" || h === "127.0.0.1" || h === "[::1]";
@@ -39155,7 +39155,7 @@ function redactSecrets(text, token) {
 var ecosystem = external_exports.enum(ECOSYSTEMS);
 function createServer(deps = {}) {
   const token = deps.githubToken ?? (process.env.GITHUB_TOKEN?.trim() || void 0);
-  const server = new McpServer({ name: "docs-lookup", version: "0.1.0" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "docs-lookup", version: "0.6.0" }, { instructions: INSTRUCTIONS });
   const limiter = new RateLimiter(deps.minIntervalMs ?? 100);
   const cache = new DiskCache({
     ...deps.cacheDir ? { dir: deps.cacheDir } : {},

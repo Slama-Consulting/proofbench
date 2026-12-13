@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -451,7 +452,7 @@ describe("assisted bisect", () => {
     await expect(bisectStart(inv, snapshot, "nope", shas[7]!)).rejects.toThrow(/Unknown/);
 
     await git(path, ["checkout", "-q", "-b", "side", shas[2]!]);
-    await git(path, ["-c", "user.name=T", "-c", "user.email=t@e", "commit", "-q", "--allow-empty", "-m", "side"]);
+    execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@e", "commit", "-q", "--allow-empty", "-m", "side"], { cwd: path, windowsHide: true });
     await expect(bisectStart(inv, snapshot, "side", shas[7]!)).rejects.toThrow(/ancestor/);
     expect(inv.evidence).toEqual([]);
     expect((await git(snapshot.path, ["for-each-ref", "refs/bisect/"])).stdout).toBe("");
@@ -776,12 +777,12 @@ if (fs.readFileSync("n.txt", "utf8").trim() === "4") {
     await git(path, ["checkout", "-q", "-b", "side", shas[0]!]);
     await writeFile(join(path, "side.txt"), "s");
     await git(path, ["add", "-A"]);
-    await git(path, ["-c", "user.name=T", "-c", "user.email=t@e", "commit", "-q", "-m", "side"]);
+    execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@e", "commit", "-q", "-m", "side"], { cwd: path, windowsHide: true });
     await git(path, ["checkout", "-q", "main"]);
-    await git(path, ["-c", "user.name=T", "-c", "user.email=t@e", "merge", "-q", "--no-ff", "--no-commit", "side"]);
+    execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@e", "merge", "-q", "--no-ff", "--no-commit", "side"], { cwd: path, windowsHide: true });
     await writeFile(join(path, "state.txt"), "broken\n");
     await git(path, ["add", "-A"]);
-    await git(path, ["-c", "user.name=T", "-c", "user.email=t@e", "commit", "-q", "-m", "merge"]);
+    execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@e", "commit", "-q", "-m", "merge"], { cwd: path, windowsHide: true });
     const merge = await head(path);
     const inv = createInvestigation(await tmp());
     inv.repos.push({ repoId: "r1", path, forge: "unknown", capabilities: { mrLookup: false, tickets: false }, misses: [] });

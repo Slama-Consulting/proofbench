@@ -15,6 +15,7 @@ import {
   isStandingCosmetic,
   isTestWithOutcome,
   maybeSameCommit,
+  fixMetadataCommits,
   PAIR_SCENARIO_NOTE,
   reliedReusedAnswers,
   REQUIRED_OUTCOME,
@@ -671,14 +672,6 @@ async function buildFixes(inv: Investigation, repo: string, v: Verdict): Promise
   return fixes;
 }
 
-/** Evidence this server did not protect: it was on disk when the investigation was reloaded without its seal. */
-function unsealedFlags(inv: Investigation): string[] {
-  const n = inv.unsealed?.evidenceCount ?? 0;
-  if (n === 0) return [];
-  const range = n === 1 ? "E1" : `E1–E${n}`;
-  return [`${range} were reloaded from disk on ${inv.unsealed!.at} without the server's seal (a restart or another process): they could have been edited before that reload`];
-}
-
 function buildReport(
   inv: Investigation,
   repoId: string,
@@ -698,7 +691,7 @@ function buildReport(
     goodState: buildGoodState(inv, v),
     attestations: buildAttestations(inv, v, relied),
     intermittency: buildIntermittency(inv),
-    flags: [...unsealedFlags(inv), ...buildFlags(inv, v)],
+    flags: buildFlags(inv, v),
     scores: scoreVerdict(inv, v),
     fixes,
     ...(v.proposedFix ? { proposedFix: v.proposedFix } : { noProposedFixReason: v.noProposedFixReason }),
@@ -912,6 +905,24 @@ function messageOf(e: unknown): string {
 }
 
 /**
+ * The MR, ticket or branch of a fix line must come from link_change on a fix commit that the target contains: an
+ * MR merged elsewhere does not fix this target.
+ */
+async function fixMetadataErrors(inv: Investigation, repoId: string, cwd: string, v: Verdict): Promise<string[]> {
+  for (const line of v.fixes) {
+    const fields = fixMetadataCommits(inv, line, repoId).filter((f) => !f.announced);
+    if (fields.length === 0) continue;
+    const target = await resolveNamedTarget(cwd, line.target);
+    if (!("sha" in target)) return [`METADATA_NOT_ON_TARGET: ${line.target}: target unresolved`];
+    for (const { shas } of fields) {
+      const contained = await Promise.all(shas.map((sha) => isAncestor(cwd, sha, target.sha)));
+      if (!contained.includes(true)) return [`METADATA_NOT_ON_TARGET: ${line.target}`];
+    }
+  }
+  return [];
+}
+
+/**
  * Last filter before the verdict reaches the user. A refusal leaves the repository, the working copies and
  * the investigation as they are. Once the report is written, nothing undoes it: a failure becomes a warning.
  */
@@ -921,7 +932,7 @@ export async function submitVerdict(
   v: Verdict,
   opts: SubmitOptions = {},
 ): Promise<SubmitResult> {
-  const valid = validateVerdict(inv, v);
+  const valid = validateVerdict(inv, v, repoId);
   if (!valid.ok) {
     if (!hasPairWithoutScenario(inv, v)) return valid;
     return { ok: false, errors: valid.errors.map((e) => (e === "TEST_REQUIRED" ? `TEST_REQUIRED: ${PAIR_SCENARIO_NOTE}` : e)) };
@@ -931,6 +942,7 @@ export async function submitVerdict(
 
   const errors = [
     ...(await gitVerdictErrors(inv, repo.path, v)),
+    ...(await fixMetadataErrors(inv, repoId, repo.path, v)),
     ...fixReadingErrors(inv, repoId, v),
     ...bisectRepoErrors(inv, repoId, v),
   ];

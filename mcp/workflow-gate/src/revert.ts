@@ -3,9 +3,11 @@ import { constants, copyFileSync, cpSync, lstatSync, mkdirSync, rmdirSync, rmSyn
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { checkCommand, DEFAULT_TIMEOUT_MS, runCommand, storedOutput } from "./exec.js";
-import { addProof, checkRelative, commandFor, fixGone, gitOut, meets, noFilters, repoState, stepOf, type Gate } from "./gate.js";
+import { addProof, checkRelative, commandFor, fixGone, gitOut, meets, repoState, stepOf, type Gate } from "./gate.js";
 import { git } from "./git.js";
-import { redact } from "./secrets.js";
+import { forgetCopy, isolatedCopy } from "./shield.js";
+import { guard } from "./guard.js";
+import { maskArgv, redact } from "./secrets.js";
 
 export function defaultWorktreesDir(): string {
   return join(homedir(), ".proofbench", "gate-worktrees");
@@ -76,26 +78,28 @@ export async function revertFails(gate: Gate, input: { fixCommit: string; testFi
   const gone = await fixGone(gate.repo, fix, testFile, state.sha);
   if (gone) throw new Error(`Fix missing from HEAD: ${gone}`);
 
+  // A separate clone, not a linked worktree: its config, hooks and refs are its own, so the tested code cannot
+  // reach the repository's. The shield reads the copy's filter drivers again before each git call.
+  guard("workflow-gate", "revert_fails", { gateId: gate.id, repo: gate.repo, fix, testFile, command: maskArgv(command) });
   const parentDir = join(baseDir, gate.id.slice(0, 8));
   const copy = join(parentDir, randomUUID().slice(0, 8));
   mkdirSync(parentDir, { recursive: true });
+  const run = () => runCommand(command, copy, timeoutMs);
   try {
-    // The copy shares the repository's config: its filter drivers would run on every file written there.
-    const safe = { env: await noFilters(gate.repo) };
-    await gitOut(gate.repo, ["worktree", "add", "--detach", "--quiet", copy, parent], safe);
-    await gitOut(copy, ["checkout", "--quiet", fix, "--", `:(literal)${testFile}`], safe);
+    await isolatedCopy(gate.repo, copy, parent, git);
+    await gitOut(copy, ["checkout", "--quiet", fix, "--", `:(literal)${testFile}`]);
     copyInto(gate.repo, copy, copyFiles, copyDirs);
     checkCommand(command, copy);
-    const reverted = await runCommand(command, copy, timeoutMs);
+    const reverted = await run();
     let controlExitCode: number | null | undefined;
     let failure = reverted.failure;
     if (reverted.exitCode !== null && reverted.exitCode !== 0) {
-      await gitOut(copy, ["checkout", "--quiet", "--force", "--detach", fix], safe);
-      await gitOut(copy, ["clean", "-fdxq"], safe);
+      await gitOut(copy, ["checkout", "--quiet", "--force", "--detach", fix]);
+      await gitOut(copy, ["clean", "-fdxq"]);
       copyInto(gate.repo, copy, copyFiles, copyDirs);
-      const control = await runCommand(command, copy, timeoutMs);
-      controlExitCode = control.exitCode;
-      if (control.exitCode !== 0) failure = `control: with the fix too, code ${String(control.exitCode)}`;
+      const check = await run();
+      controlExitCode = check.exitCode;
+      if (check.exitCode !== 0) failure = `control: with the fix too, code ${String(check.exitCode)}`;
     }
     const proof = addProof(gate, step, state, {
       command,
@@ -105,11 +109,21 @@ export async function revertFails(gate: Gate, input: { fixCommit: string; testFi
       testFile,
       ...(failure ? { failure: redact(failure) } : {}),
     });
-    return { step: step.id, exitCode: proof.exitCode, controlExitCode, ok: meets(step, proof), expected: step.expect, failure: proof.failure, fix, parent, testFile, output: proof.output };
+    return {
+      step: step.id,
+      exitCode: proof.exitCode,
+      controlExitCode,
+      ok: meets(step, proof),
+      expected: step.expect,
+      failure: proof.failure,
+      fix,
+      parent,
+      testFile,
+      output: proof.output,
+    };
   } finally {
-    await git(gate.repo, ["worktree", "remove", "--force", copy]);
+    forgetCopy(copy);
     rmSync(copy, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-    await git(gate.repo, ["worktree", "prune"]);
     try {
       rmdirSync(parentDir);
     } catch {

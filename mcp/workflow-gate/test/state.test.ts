@@ -1,4 +1,4 @@
-import { appendFileSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { commit, env, FILES, sh, start, write, type Env } from "./helpers/gate.js";
@@ -90,12 +90,15 @@ describe("C5: the repo state", () => {
     expect((await buildStatus(id)).status).toBe("proved");
   });
 
-  it.each([["a=b"], ["a b"], ["a\"b"]])("refuses a filter named %j, without running anything", async (name) => {
+  it.each([["a=b"], ["a b"], ["a\"b"]])("empties a filter named %j through the environment, without running it", async (name) => {
     const id = await start(e.s, "build-feature", repo);
-    sh(repo, "config", `filter.${name}.clean`, "cat");
+    const marker = join(e.tmp, "ran").replace(/\\/g, "/");
+    sh(repo, "config", `filter.${name}.clean`, `node -e "require('fs').writeFileSync('${marker}','x')"; cat`);
+    write(repo, ".git/info/attributes", `* filter=${name.replace(/[ "\\]/g, (c) => `\\${c}`)}\n`);
+    write(repo, "lib.js", "module.exports = 'changed';\n");
     const r = await e.s.call("gate_status", { gateId: id });
-    expect(r.isError).toBe(true);
-    expect(r.text).toMatch(/filter/i);
+    expect(r.isError, r.text).toBe(false);
+    expect(existsSync(join(e.tmp, "ran"))).toBe(false);
   });
 
   it("a submodule: its filter does not run, its content and commit count", async () => {

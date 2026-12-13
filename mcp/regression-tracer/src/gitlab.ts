@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { findOnPath } from "./git.js";
+import { findOnPath, isSecretName } from "./git.js";
 import { getJson, isLocalHostname, statusMiss, type ClientOptions, type FetchFn } from "./http.js";
 
 export interface MrInfo {
@@ -135,6 +135,11 @@ const GLAB_TIMEOUT_MS = 5_000;
  * execFile without a shell, executable resolved in the absolute directories of PATH (never the cwd), timeout.
  * Returns null if glab is absent, fails or returns nothing. The token is never logged.
  */
+/** glab needs its own settings, not the server's other credentials: no variable named like a secret, GitLab's excepted. */
+function glabEnv(): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(process.env).filter(([k]) => !isSecretName(k) || /^(GITLAB|GLAB)_/i.test(k)));
+}
+
 export function glabToken(host: string): Promise<string | null> {
   if (!HOST_RE.test(host)) return Promise.resolve(null);
   const exe = findOnPath("glab", process.env.GLAB_PATH);
@@ -143,7 +148,7 @@ export function glabToken(host: string): Promise<string | null> {
     execFile(
       exe,
       ["config", "get", "token", "--host", host],
-      { timeout: GLAB_TIMEOUT_MS, windowsHide: true, encoding: "utf8", maxBuffer: 64 * 1024, env: { ...process.env, NO_COLOR: "1" } },
+      { timeout: GLAB_TIMEOUT_MS, windowsHide: true, encoding: "utf8", maxBuffer: 64 * 1024, env: { ...glabEnv(), NO_COLOR: "1" } },
       (error, stdout) => {
         const token = stdout.trim();
         resolve(error || !token || /[\s\0]/.test(token) ? null : token);

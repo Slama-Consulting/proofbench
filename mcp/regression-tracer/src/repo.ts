@@ -2,6 +2,7 @@ import { readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { git } from "./git.js";
+import { assertOwnFile } from "./guard.js";
 import type { Forge, Investigation, RepoRef } from "./investigation.js";
 
 export interface Config {
@@ -14,8 +15,9 @@ export interface Config {
 const FORGES: readonly Forge[] = ["gitlab", "github", "bitbucket", "azure", "unknown"];
 const UNSUPPORTED: readonly Forge[] = ["github", "bitbucket", "azure"];
 
+/** `PROOFBENCH_CONFIG_FILE` exists for the tests, which must never read the developer's own file. */
 export function defaultConfigPath(): string {
-  return join(homedir(), ".proofbench", "config.json");
+  return process.env.PROOFBENCH_CONFIG_FILE || join(homedir(), ".proofbench", "config.json");
 }
 
 /** Repository key: absolute path, `/` separators, no trailing `/`, lowercase on Windows. */
@@ -62,6 +64,8 @@ export function readConfig(repoPath: string, configPath: string = defaultConfigP
 }
 
 function readConfigFile(repoPath: string, configPath: string): Config {
+  // It picks the retrace program that runs and the host that receives the GitLab token: the user's file alone.
+  assertOwnFile(configPath, "config.json");
   let raw: string;
   try {
     raw = readFileSync(configPath, "utf8");

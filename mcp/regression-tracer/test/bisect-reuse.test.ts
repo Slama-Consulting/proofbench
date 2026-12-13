@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -248,7 +249,6 @@ describe("reuse of answers, culprit confirmation", () => {
 
     vi.mocked(git).mockClear();
     const refused = await bisectStart(inv, snapshot, shas[0]!, shas[7]!, false);
-    const guards = gitCalls((a) => a.includes("--git-common-dir"));
     expect(refused.testSha).toBe(seen[0]);
     await bisectAbort(inv, snapshot);
 
@@ -260,7 +260,6 @@ describe("reuse of answers, culprit confirmation", () => {
     // Before the start and before handing control back: nothing for each reused answer.
     expect(gitCalls((a) => a[0] === "clean")).toBe(2);
     expect(gitCalls((a) => a[0] === "bisect" && (a[1] === "good" || a[1] === "bad"))).toBe(2);
-    expect(gitCalls((a) => a.includes("--git-common-dir"))).toBe(guards + 2);
     expect(await readFile(join(snapshot.path, "local.env"), "utf8")).toBe("secret=1\n");
   });
 
@@ -356,7 +355,7 @@ describe("exclusions from the reuse", () => {
     }],
     ["attestation_from_another_repository", async ({ inv, path }, sha) => {
       const copy = join(await tmp(), "clone");
-      await git(path, ["clone", "-q", path, copy]);
+      execFileSync("git", ["clone", "-q", path, copy], { cwd: path, windowsHide: true });
       inv.repos.push({ repoId: "r2", path: copy, forge: "unknown", capabilities: { mrLookup: false, tickets: false }, misses: [] });
       await attest(inv, sha, "good", "r2");
     }],

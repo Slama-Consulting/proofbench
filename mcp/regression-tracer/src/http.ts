@@ -1,5 +1,7 @@
 /** HTTP helpers shared by the GitLab and Jira clients (read-only, HTTPS, no redirects). */
 
+import { guard } from "./guard.js";
+
 export type FetchFn = typeof fetch;
 
 export const REQUEST_TIMEOUT_MS = 10_000;
@@ -59,6 +61,13 @@ export async function getJson(
   secrets: readonly string[],
   timeoutMs: number = REQUEST_TIMEOUT_MS,
 ): Promise<HttpOutcome> {
+  try {
+    const target = new URL(url);
+    // Logged without the query, which may carry a token; a stop file refuses the request.
+    guard("regression-tracer", "http_get", { url: `${target.origin}${target.pathname}`, authenticated: Object.keys(headers).length > 0 });
+  } catch (e) {
+    return { ok: false, error: redact((e as Error).message, secrets) };
+  }
   try {
     const res = await fetchFn(url, {
       method: "GET",

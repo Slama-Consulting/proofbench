@@ -1,5 +1,7 @@
 /** HTTP helpers for the tracker clients: read-only, HTTPS, no redirects, capped, rate limited. */
 
+import { guard } from "./guard.js";
+
 export type FetchFn = typeof fetch;
 
 export const REQUEST_TIMEOUT_MS = 10_000;
@@ -114,6 +116,13 @@ export class Http {
     const { service, secrets } = this.init;
     if (!this.safeUrl(url)) return { ok: false, miss: `${service}: refused a URL that is not HTTPS` };
     if (this.count >= MAX_REQUESTS_PER_READ) return { ok: false, miss: `${service}: request budget for one read exhausted` };
+    const target = new URL(url);
+    try {
+      // Logged without the query, which may carry a token; a stop file refuses the request.
+      guard("ticket-reader", "http", { service, request: `${method} ${target.origin}${target.pathname}` });
+    } catch (e) {
+      return { ok: false, miss: `${service}: ${(e as Error).message}` };
+    }
     this.count += 1;
     await this.init.limiter(service);
     try {

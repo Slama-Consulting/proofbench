@@ -223,8 +223,7 @@ describe("refusals", () => {
     const f = await fixture();
     const v = proven(f);
     const missing = "f".repeat(40);
-    v.candidates[0]!.sha = missing;
-    v.candidates[0]!.evidenceIds = [keptLink(v), f.ev("execution", "culprit", missing)];
+    v.candidates[0] = { sha: missing, evidenceIds: [f.ev("execution", "culprit", missing)] };
     expect(await errorsOf(f, v)).toEqual(["SHA_UNKNOWN"]);
     expect(existsSync(join(f.path, ".proofbench"))).toBe(false);
   });
@@ -1314,13 +1313,14 @@ describe("content", () => {
   it("probable_header_lists_candidates", async () => {
     const f = await fixture();
     const reading = f.ev("code_reading");
-    const links = f.ev("code_reading", undefined, undefined, { source: "gitlab:merge_request", summary: "Lead: MR !1", data: { mr: { iid: 1 }, key: "PROJ-2" }, untrusted: true });
+    const mr = f.ev("code_reading", undefined, undefined, { source: "gitlab:merge_request", summary: "Lead: MR !1", data: { sha: f.shas[1], mr: { iid: 1 } }, untrusted: true });
+    const ticket = f.ev("code_reading", undefined, undefined, { source: "links:message", summary: "Lead: PROJ-2", data: { sha: f.shas[2], key: "PROJ-2" }, untrusted: true });
     const v = verdict({
       origin: "PROBABLE_REGRESSION",
       goodStateEvidenceId: f.ev("execution", "good", f.shas[0]),
       candidates: [
-        { sha: f.shas[1]!, mr: "!1", evidenceIds: [reading, links] },
-        { sha: f.shas[2]!, ticket: "PROJ-2", evidenceIds: [reading, links] },
+        { sha: f.shas[1]!, mr: "!1", evidenceIds: [reading, mr] },
+        { sha: f.shas[2]!, ticket: "PROJ-2", evidenceIds: [reading, ticket] },
       ],
     });
     const header = headerOf((await submitOk(f, v)).md);
@@ -1384,7 +1384,7 @@ describe("content", () => {
     f.inv.coverage.examined.push("target:release/3.3");
     const v = proven(f, {
       fixes: [
-        fixLine({ target: "main", status: "FIX_PRESENT_UNTESTED", mr: "!9", evidenceIds: [reading(f, "main", false, "app", "a.txt", withCulprit(f)), f.ev("code_reading", undefined, undefined, { source: "gitlab:merge_request", summary: "Lead: MR !9", data: { mr: { iid: 9 } }, untrusted: true })] }),
+        fixLine({ target: "main", status: "FIX_PRESENT_UNTESTED", mr: "!9", evidenceIds: [reading(f, "main", false, "app", "a.txt", { ...withCulprit(f), candidateFixes: [{ sha: f.shas[3], subject: "D", via: "history" }] }), f.ev("code_reading", undefined, undefined, { source: "gitlab:merge_request", summary: "Lead: MR !9", data: { sha: f.shas[3], mr: { iid: 9, state: "merged" } }, untrusted: true })] }),
         fixLine({ target: "v3.2", status: "NOT_FIXED_ON_READING", evidenceIds: [reading(f, "v3.2", true)] }),
         fixLine({ target: "release/3.3", status: "NO_FIX_FOUND" }),
       ],
@@ -1545,7 +1545,7 @@ describe("content", () => {
     const hostile = "!1 | fake column\n# Fake [x](http://evil.example)";
     v.candidates[0]!.mr = "!1";
     v.candidates[0]!.branch = hostile;
-    v.candidates[0]!.evidenceIds.push(f.ev("code_reading", undefined, undefined, { source: "gitlab:merge_request", summary: "Lead: MR !1", data: { mr: { iid: 1, sourceBranch: hostile } }, untrusted: true }));
+    v.candidates[0]!.evidenceIds.push(f.ev("code_reading", undefined, undefined, { source: "gitlab:merge_request", summary: "Lead: MR !1", data: { sha: v.candidates[0]!.sha, mr: { iid: 1, sourceBranch: hostile } }, untrusted: true }));
     v.goodStateEvidenceId = f.ev("attestation", "good", f.shas[1], { data: { statement: attack } });
     f.inv.coverage.notExamined.push(attack);
     const { md } = await submitOk(f, v);

@@ -1,8 +1,9 @@
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { storedOutput } from "./exec.js";
 import { addProof, meets, repoState, saveGate, stepOf, type Gate } from "./gate.js";
+import { assertOwnFile, guard } from "./guard.js";
 import { redact } from "./secrets.js";
 
 const MAX_REQUESTS = 200;
@@ -42,9 +43,7 @@ function repoKey(path: string): string {
 /** Only the user's file is authoritative, never a file from the repo. Missing or unreadable: no host. */
 export function stagingHosts(repo: string, configPath: string = defaultConfigPath()): string[] {
   // The file that says which hosts may be probed must be the user's alone.
-  if (process.platform !== "win32" && existsSync(configPath) && (statSync(configPath).mode & 0o022) !== 0) {
-    throw new Error(`config.json is writable by other users: refused (${configPath}). Run chmod 600 on it.`);
-  }
+  assertOwnFile(configPath, "config.json");
   let repos: unknown;
   try {
     repos = (JSON.parse(readFileSync(configPath, "utf8")) as { repos?: unknown }).repos;
@@ -144,13 +143,14 @@ export async function httpProbe(gate: Gate, input: HttpInput, limiter: ReturnTyp
   const url = checkTarget(input.url, gate.stagingHosts ?? []);
   if (Object.keys(input.headers ?? {}).some((h) => METHOD_OVERRIDE_RE.test(h))) throw new Error("Header refused: it would change the method, GET or POST only");
   if (gate.httpCount >= MAX_REQUESTS) throw new Error(`Limit reached: ${MAX_REQUESTS} requests per gate`);
+  // The request as recorded: without parameters, which often carry a token.
+  const shown = [input.method, `${url.origin}${url.pathname}${url.search ? "?[masked]" : ""}`];
+  guard("workflow-gate", "gate_http", { gateId: gate.id, request: shown.join(" "), authorizedBy: gate.authorizedBy });
   gate.httpCount += 1;
   saveGate(gate, opts.root);
 
   const sent = requestSecrets(url, input.body, input.headers);
   const state = await repoState(gate.repo, gate.watchIgnored);
-  // The request as recorded: without parameters, which often carry a token.
-  const shown = [input.method, `${url.origin}${url.pathname}${url.search ? "?[masked]" : ""}`];
   const res = await limiter(() =>
     fetch(url, {
       method: input.method,

@@ -80,11 +80,6 @@ export interface Investigation {
   coverage: { examined: string[]; notExamined: string[] };
   /** Repository, file and excerpt of the last fix search: the `target:` lines are only valid for them. */
   fixQuery?: string;
-  /**
-   * Set when this server reloaded the file without having written it (a restart, or another process): the
-   * first `evidenceCount` evidence items were on disk, unprotected, and could have been edited.
-   */
-  unsealed?: { at: string; evidenceCount: number };
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -121,8 +116,8 @@ export function createInvestigation(root: string = defaultRoot()): Investigation
 
 /**
  * The fingerprint of every investigation file this process wrote. The agent runs as the same user and can edit
- * the file, but not this memory: a file that differs is refused. A file this process never wrote is reloaded,
- * marked `unsealed`, then sealed: the report says which evidence was not protected.
+ * the file, but not this memory: a file that differs, or one this process never wrote (after a restart, or planted),
+ * is refused. An investigation does not survive a restart of its server, as a gate does not.
  */
 const sealed = new Map<string, string>();
 const fingerprint = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -150,14 +145,10 @@ export function loadInvestigation(id: string, root: string = defaultRoot()): Inv
     throw e;
   }
   const seal = sealed.get(id.toLowerCase());
-  if (seal !== undefined && seal !== fingerprint(raw)) throw new Error(`Investigation file modified outside the server: refused (${id})`);
+  if (seal === undefined) throw new Error(`Investigation ${id} not written by this server (a restart, or another process): refused. Open a new investigation; nothing from this one is reused.`);
+  if (seal !== fingerprint(raw)) throw new Error(`Investigation file modified outside the server: refused (${id})`);
   const inv = JSON.parse(raw) as Investigation;
   if (typeof inv.id !== "string" || inv.id.toLowerCase() !== id.toLowerCase()) throw new Error(`Inconsistent investigation file: ${id}`);
-  if (seal === undefined) {
-    const before = Array.isArray(inv.evidence) ? inv.evidence.length : 0;
-    inv.unsealed = { at: new Date().toISOString(), evidenceCount: Math.max(before, inv.unsealed?.evidenceCount ?? 0) };
-    saveInvestigation(inv, root);
-  }
   return inv;
 }
 

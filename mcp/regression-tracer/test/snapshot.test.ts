@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { afterEach, describe, expect, it } from "vitest";
 import { existsSync, lstatSync, symlinkSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -106,7 +107,8 @@ describe("snapshot", () => {
     const a = await openSnapshot(inv, "r1", shas[0]!, [], base);
     const b = await openSnapshot(inv, "r1", shas[1]!, [], base);
     expect(a.path).not.toBe(b.path);
-    expect((await git(path, ["worktree", "list", "--porcelain"])).stdout.match(/^worktree /gm)).toHaveLength(3);
+    // Separate clones: the repository registers no worktree for them.
+    expect((await git(path, ["worktree", "list", "--porcelain"])).stdout.match(/^worktree /gm)).toHaveLength(1);
     await closeSnapshots(inv, base);
     expect(existsSync(a.path)).toBe(false);
     expect(existsSync(b.path)).toBe(false);
@@ -140,11 +142,11 @@ describe("snapshot", () => {
     };
     await mk("local.properties", join(outside, "target.txt"));
     await mk("sub", outside);
-    await git(path, ["-c", "user.name=T", "-c", "user.email=t@e.x", "commit", "-q", "-m", "links"]);
+    execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@e.x", "commit", "-q", "-m", "links"], { cwd: path, windowsHide: true });
     const linkSha = (await git(path, ["rev-parse", "HEAD"])).stdout.trim();
     // The user's HEAD removes the links and has real untracked files.
-    await git(path, ["rm", "-q", "--cached", "local.properties", "sub"]);
-    await git(path, ["-c", "user.name=T", "-c", "user.email=t@e.x", "commit", "-q", "-m", "unlink"]);
+    execFileSync("git", ["rm", "-q", "--cached", "local.properties", "sub"], { cwd: path, windowsHide: true });
+    execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@e.x", "commit", "-q", "-m", "unlink"], { cwd: path, windowsHide: true });
     await rm(join(path, "local.properties"), { force: true });
     await rm(join(path, "sub"), { force: true, recursive: true });
     await writeFile(join(path, "local.properties"), "REAL");

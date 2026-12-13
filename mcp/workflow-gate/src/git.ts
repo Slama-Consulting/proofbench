@@ -2,6 +2,8 @@ import { execFile, spawn } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
 import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
+import { isSecretEnv } from "./secrets.js";
+import { prepareCall, readGitControl, restoreGitControl, shieldArgs, shieldEnv, withConfig, type GitControl, type RawGit } from "./shield.js";
 
 export interface GitResult {
   stdout: string;
@@ -12,7 +14,6 @@ export interface GitResult {
 const MAX_BUFFER = 64 * 1024 * 1024;
 const DEFAULT_TIMEOUT_MS = 60_000;
 const IS_WIN = process.platform === "win32";
-const NULL_DEVICE = IS_WIN ? "NUL" : "/dev/null";
 
 function isFile(p: string): boolean {
   try {
@@ -56,21 +57,24 @@ function gitPath(): string | null {
   return resolved;
 }
 
-const SAFE_CONFIG = [
-  "-c", "core.quotePath=false",
-  "-c", "core.fsmonitor=false",
-  "-c", "diff.external=",
-  "-c", `core.hooksPath=${NULL_DEVICE}`,
-];
-
 const STRIPPED_ENV = new Set(["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"]);
+const GIT_CONFIG_RE = /^GIT_CONFIG_(COUNT|KEY_\d+|VALUE_\d+|PARAMETERS)$/;
 
-function buildEnv(): NodeJS.ProcessEnv {
+/**
+ * git's environment: no variable named like a secret, so that a program git might still start gets none of them.
+ * GIT_CONFIG_* is git's own configuration channel, set by the user: kept whole.
+ */
+export function gitEnv(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [k, v] of Object.entries(process.env)) {
     const key = k.toUpperCase();
-    if (STRIPPED_ENV.has(key) || key === "GIT_OPTIONAL_LOCKS" || key === "LC_ALL" || key === "GIT_TERMINAL_PROMPT") continue;
+    if (STRIPPED_ENV.has(key) || key === "GIT_OPTIONAL_LOCKS" || key === "LC_ALL" || key === "GIT_TERMINAL_PROMPT" || (isSecretEnv(k, v) && !GIT_CONFIG_RE.test(key))) continue;
     env[k] = v;
+  }
+  // git finds filter and transport programs (git-lfs, ssh…) through PATH: only absolute folders, never the
+  // repository or the current folder.
+  for (const key of Object.keys(env).filter((k) => k.toUpperCase() === "PATH")) {
+    env[key] = (env[key] ?? "").split(delimiter).filter((d) => d.trim() !== "" && isAbsolute(d.trim().replace(/^"(.*)"$/, "$1"))).join(delimiter);
   }
   env.GIT_TERMINAL_PROMPT = "0";
   env.GIT_OPTIONAL_LOCKS = "0";
@@ -78,39 +82,24 @@ function buildEnv(): NodeJS.ProcessEnv {
   return env;
 }
 
-/**
- * Runs git without a shell (execFile) using an absolute path resolved outside the cwd. Never throws:
- * the exit code is returned; git not found, launch failure or timeout give
- * code -1 with the reason in stderr.
- *
- * Note for callers: the repo's config must not execute code. Neutralised here are
- * core.fsmonitor, core.hooksPath and diff.external (empty: a `git diff` without --no-ext-diff fails instead of
- * running the repo's command). textconv is NOT neutralised globally: any diff/show/log -p style command must receive --no-ext-diff and --no-textconv.
- */
-export function git(
-  cwd: string,
-  args: string[],
-  opts: { timeoutMs?: number; input?: string; env?: NodeJS.ProcessEnv } = {},
-): Promise<GitResult> {
+function failed(stderr: string): GitResult {
+  return { stdout: "", stderr, code: -1 };
+}
+
+/** The executable, or why it cannot be used. */
+function gitFor(cwd: string): string | GitResult {
   const exe = gitPath();
-  if (!exe) {
-    return Promise.resolve({ stdout: "", stderr: "git not found in PATH (or GIT_PATH invalid)", code: -1 });
-  }
-  if (sameDir(dirname(exe), cwd)) {
-    return Promise.resolve({ stdout: "", stderr: "git resolved inside the analysed repo: refused", code: -1 });
-  }
+  if (!exe) return failed("git not found in PATH (or GIT_PATH invalid)");
+  if (sameDir(dirname(exe), cwd)) return failed("git resolved inside the analysed repo: refused");
+  return exe;
+}
+
+function execGit(exe: string, cwd: string, argv: string[], env: NodeJS.ProcessEnv, opts: { timeoutMs?: number; input?: string }): Promise<GitResult> {
   return new Promise((resolvePromise) => {
     const child = execFile(
       exe,
-      [...SAFE_CONFIG, ...args],
-      {
-        cwd,
-        maxBuffer: MAX_BUFFER,
-        timeout: opts.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-        env: { ...buildEnv(), ...opts.env },
-        encoding: "utf8",
-        windowsHide: true,
-      },
+      argv,
+      { cwd, maxBuffer: MAX_BUFFER, timeout: opts.timeoutMs ?? DEFAULT_TIMEOUT_MS, env, encoding: "utf8", windowsHide: true },
       (error, stdout, stderr) => {
         if (!error) {
           resolvePromise({ stdout, stderr, code: 0 });
@@ -129,16 +118,58 @@ export function git(
   });
 }
 
+/** The shield's own reads (config, rev-parse): shielded arguments and environment, no inspection. */
+const raw: RawGit = (cwd, args, env = {}) => {
+  const exe = gitFor(cwd);
+  return typeof exe === "string" ? execGit(exe, cwd, shieldArgs(args), { ...gitEnv(), ...shieldEnv(), ...env }, {}) : Promise.resolve(exe);
+};
+
+/** Arguments and environment for one shielded call: see `prepareCall` in shield.ts. */
+async function prepare(cwd: string, args: string[]): Promise<{ argv: string[]; env: NodeJS.ProcessEnv }> {
+  const { argv, overrides, env } = await prepareCall(cwd, args, raw);
+  return { argv, env: withConfig({ ...gitEnv(), ...shieldEnv(), ...env }, overrides) };
+}
+
+/**
+ * Runs git through the shield (shield.ts), without a shell (execFile), using an absolute path resolved outside the
+ * cwd. Never throws: the exit code is returned; git not found, a refused subcommand, a launch failure or a timeout
+ * give code -1 with the reason in stderr.
+ */
+export async function git(
+  cwd: string,
+  args: string[],
+  opts: { timeoutMs?: number; input?: string } = {},
+): Promise<GitResult> {
+  const exe = gitFor(cwd);
+  if (typeof exe !== "string") return exe;
+  let call: { argv: string[]; env: NodeJS.ProcessEnv };
+  try {
+    call = await prepare(cwd, args);
+  } catch (e) {
+    return failed((e as Error).message);
+  }
+  return execGit(exe, cwd, call.argv, call.env, opts);
+}
+
+/** Git control files of the repository, to put back after the tested code ran: see shield.ts. */
+export const readControl = (cwd: string) => readGitControl(cwd, raw);
+export const restoreControl = (control: GitControl) => restoreGitControl(control, raw);
+
 /**
  * Like `git`, line by line: `git log -p` on a real repo overflows any buffer. Code -1 if the timeout is exceeded,
  * so that an incomplete walk never passes for a walk with no result.
  */
-export function gitLines(cwd: string, args: string[], onLine: (line: string) => void, timeoutMs: number): Promise<GitResult> {
-  const exe = gitPath();
-  if (!exe) return Promise.resolve({ stdout: "", stderr: "git not found in PATH (or GIT_PATH invalid)", code: -1 });
-  if (sameDir(dirname(exe), cwd)) return Promise.resolve({ stdout: "", stderr: "git resolved inside the analysed repo: refused", code: -1 });
+export async function gitLines(cwd: string, args: string[], onLine: (line: string) => void, timeoutMs: number): Promise<GitResult> {
+  const exe = gitFor(cwd);
+  if (typeof exe !== "string") return exe;
+  let call: { argv: string[]; env: NodeJS.ProcessEnv };
+  try {
+    call = await prepare(cwd, args);
+  } catch (e) {
+    return failed((e as Error).message);
+  }
   return new Promise((done) => {
-    const child = spawn(exe, [...SAFE_CONFIG, ...args], { cwd, env: buildEnv(), windowsHide: true, stdio: ["ignore", "pipe", "pipe"], timeout: timeoutMs });
+    const child = spawn(exe, call.argv, { cwd, env: call.env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"], timeout: timeoutMs });
     let stderr = "";
     child.stderr.setEncoding("utf8").on("data", (d: string) => {
       stderr = (stderr + d).slice(-4000);

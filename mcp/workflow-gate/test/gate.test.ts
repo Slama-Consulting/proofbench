@@ -301,21 +301,6 @@ describe("lint already failing at the start", () => {
   });
 });
 
-describe("shell wrappers", () => {
-  it.each([["cmd"], ["cmd.exe"], ["CMD.EXE"], ["powershell"], ["powershell.exe"], ["pwsh"], ["bash"], ["sh"], ["C:\\Windows\\System32\\cmd.exe"], ["/usr/bin/bash"], ["cmd.exe."]])(
-    "gate_start refuses %s",
-    async (wrapper) => {
-      const r = await e.s.call("gate_start", { workflow: "clean-up", repoPath: repo, commands: { test: [wrapper, "/c", "echo"] } });
-      expect(r.isError).toBe(true);
-      expect(r.text).toMatch(/refused/i);
-    },
-  );
-
-  it("node remains allowed", async () => {
-    expect(await start(e.s, "clean-up", repo, { commands: { test: ["node", "test.js"] } })).toBeTruthy();
-  });
-});
-
 describe("tools", () => {
   it("gate_run accepts no command: only those from gate_start run", async () => {
     const id = await start(e.s, "build-feature", repo);

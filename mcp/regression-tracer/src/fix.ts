@@ -1,5 +1,6 @@
 import { basename } from "node:path";
 import { git } from "./git.js";
+import { guard } from "./guard.js";
 import type { MrInfo } from "./gitlab.js";
 import { redact } from "./http.js";
 import { addEvidence, type Evidence, type Investigation, type RepoRef } from "./investigation.js";
@@ -190,9 +191,10 @@ export async function fetchRefs(inv: Investigation, repoId: string): Promise<{ o
     recordFetch(inv, repoId, false);
     return { ok: false, output: "no remote: nothing was refreshed" };
   }
+  guard("regression-tracer", "fetch_refs", { investigationId: inv.id, repoId, repo: repo.path });
   const r = await git(
     repo.path,
-    ["-c", "protocol.ext.allow=never", "fetch", "--all", "--tags", "--no-prune", "--no-recurse-submodules", "--no-auto-maintenance"],
+    ["fetch", "--all", "--tags", "--no-prune", "--no-recurse-submodules", "--no-auto-maintenance"],
     { timeoutMs: FETCH_TIMEOUT_MS },
   );
   const ok = r.code === 0;
@@ -740,7 +742,7 @@ export async function checkFix(inv: Investigation, repoId: string, input: FixInp
         kind: "code_reading",
         summary: `Lead: open MR !${mr.iid} is linked to the investigation by its text (announcement, code not read)`,
         source: "gitlab:merge_requests?state=opened",
-        data: { mr },
+        data: { mr, repoId },
         untrusted: true,
       });
       evidenceIds.push(ev.id);
