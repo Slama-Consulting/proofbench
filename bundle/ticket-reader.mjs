@@ -36968,7 +36968,7 @@ function providerStatuses(env, allowHttpLocalhost = false) {
 }
 
 // mcp/ticket-reader/src/jira-browser.ts
-import { chmodSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 var POLL_MS = 2e3;
@@ -36992,7 +36992,12 @@ function sessionMaxAgeMs(env) {
   return (Number.isFinite(n) && n > 0 ? Math.min(n, MAX_MAX_AGE_HOURS) : DEFAULT_MAX_AGE_HOURS) * HOUR_MS;
 }
 function loginTime(dir) {
-  for (const parts of [[LOGIN_MARKER], ...COOKIE_FILES]) {
+  const marker = join(dir, LOGIN_MARKER);
+  if (existsSync(marker)) {
+    const t = Date.parse(readFileSync(marker, "utf8").trim());
+    return Number.isNaN(t) ? 0 : t;
+  }
+  for (const parts of COOKIE_FILES) {
     const p = join(dir, ...parts);
     if (existsSync(p)) return statSync(p).mtimeMs;
   }

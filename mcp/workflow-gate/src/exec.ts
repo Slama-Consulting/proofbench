@@ -64,14 +64,46 @@ function resolveBatch(command: string[], root: string): ResolvedCommand {
   return { file: cmd, args: ["/d", "/s", "/c", `"${line}"`], verbatim: true };
 }
 
+/**
+ * The program `env` would start, read as GNU and BSD env read their options: `-u`, `-C`, `-P` and their long
+ * forms take a value, `--` ends the options, assignments come before the program. `-S`/`--split-string` would
+ * rebuild a command line from one argument: `null` refuses it. `undefined`: no program.
+ */
+export function programBehindEnv(args: readonly string[]): string | null | undefined {
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]!;
+    if (a === "--") return args[i + 1];
+    if (a.startsWith("--")) {
+      if (/^--split-string(=|$)/.test(a)) return null;
+      if (/^--(unset|chdir)$/.test(a)) i++;
+      continue;
+    }
+    if (a.startsWith("-") && a.length > 1) {
+      const letters = a.slice(1);
+      for (let j = 0; j < letters.length; j++) {
+        const c = letters[j]!;
+        if (c === "S") return null;
+        if (c === "u" || c === "C" || c === "P") {
+          if (j === letters.length - 1) i++;
+          break;
+        }
+      }
+      continue;
+    }
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(a)) continue;
+    return a;
+  }
+  return undefined;
+}
+
 export function resolveCommand(command: string[], root: string, platform: string = process.platform): ResolvedCommand {
   const [file, ...args] = command;
   if (!file) refuse("empty command");
   // Otherwise a single argument would bring back the shell that everything else avoids.
   if (SHELLS.has(baseName(file))) refuse(`no shell at the head of a command: ${JSON.stringify(file)}`);
   if (baseName(file) === "env") {
-    // `env` starts the first argument that is neither an option nor an assignment.
-    const started = args.find((a) => !a.startsWith("-") && !/^[A-Za-z_][A-Za-z0-9_]*=/.test(a));
+    const started = programBehindEnv(args);
+    if (started === null) refuse("env -S/--split-string refused: it rebuilds a command line from one argument");
     if (started === undefined || SHELLS.has(baseName(started))) refuse(`no shell at the head of a command, even behind env: ${JSON.stringify(started ?? "")}`);
   }
   if (platform === "win32" && BATCH_RE.test(file)) return resolveBatch(command, root);

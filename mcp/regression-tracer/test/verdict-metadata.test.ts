@@ -33,7 +33,7 @@ async function fixture() {
   };
   const culprit = addEvidence(inv, { kind: "execution", summary: "bisect culprit", source: "test", data: { scenario: "s" }, untrusted: false, subject: { sha: shas[1]!, outcome: "culprit" } }).id;
   const good = addEvidence(inv, { kind: "execution", summary: "good", source: "test", data: { scenario: "s" }, untrusted: false, subject: { sha: shas[0]!, outcome: "good" } }).id;
-  const links = addEvidence(inv, { kind: "claim", summary: "merge request !42 for PROJ-7", source: "gitlab", data: { mrs: [{ ref: "!42", sourceBranch: "feature/nul" }], tickets: ["PROJ-7"] }, untrusted: true }).id;
+  const links = addEvidence(inv, { kind: "code_reading", summary: "Lead: MR !42 for PROJ-7", source: "gitlab:merge_request", data: { mr: { iid: 42, sourceBranch: "feature/nul" }, key: "PROJ-7" }, untrusted: true }).id;
   const date = execFileSync("git", ["show", "-s", "--format=%as", shas[1]!], { cwd: path, encoding: "utf8" }).trim();
   const root = mkdtempSync(join(tmpdir(), "rt-meta-"));
   dirs.push(root);

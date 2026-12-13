@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -17,9 +17,8 @@ function profile(loginAgeMs: number | null): string {
   mkdirSync(join(dir, "Default", "Network"), { recursive: true });
   writeFileSync(join(dir, "Default", "Network", "Cookies"), "");
   if (loginAgeMs !== null) {
-    writeFileSync(join(dir, LOGIN_MARKER), "");
-    const t = (Date.now() - loginAgeMs) / 1000;
-    utimesSync(join(dir, LOGIN_MARKER), t, t);
+    // As the server writes it at login: the date is the content.
+    writeFileSync(join(dir, LOGIN_MARKER), new Date(Date.now() - loginAgeMs).toISOString());
   }
   return dir;
 }

@@ -456,18 +456,42 @@ function isIncomplete(fix: ProposedFix): boolean {
   );
 }
 
+/** Evidence written by link_change and check_fix: the only sources of an MR, a ticket or a branch. */
+const TOOL_SOURCES = /^(gitlab:|links:|git cat-file blob )/;
+
+type MrLike = { iid?: unknown; sourceBranch?: unknown };
+
+/** MR numbers, ticket keys and branches that the tools returned, read from their fields, never from free text. */
+function toolMetadata(e: Evidence): { mrs: Set<string>; tickets: Set<string>; branches: Set<string> } {
+  const out = { mrs: new Set<string>(), tickets: new Set<string>(), branches: new Set<string>() };
+  if (e.kind === "attestation" || !TOOL_SOURCES.test(e.source)) return out;
+  const data = (e.data ?? {}) as { mr?: MrLike; claimedBy?: MrLike[]; key?: unknown };
+  for (const mr of [data.mr, ...(Array.isArray(data.claimedBy) ? data.claimedBy : [])]) {
+    if (!mr || typeof mr !== "object") continue;
+    if (typeof mr.iid === "number") out.mrs.add(String(mr.iid));
+    if (typeof mr.sourceBranch === "string") out.branches.add(mr.sourceBranch);
+  }
+  if (typeof data.key === "string") out.tickets.add(data.key);
+  return out;
+}
+
 /**
- * A merge request, a ticket or a branch named by the verdict must come from the evidence it cites (link_change,
- * a reading, an attestation): the model does not get to write one that no tool returned.
+ * A merge request, a ticket or a branch named by the verdict must be one that link_change or check_fix returned
+ * in an evidence the line cites, as a whole value: the model does not get to write one, not even in an attestation.
  */
 function metadataInEvidence(inv: Investigation, line: { mr?: string; ticket?: string; branch?: string; evidenceIds: string[] }): boolean {
-  const claimed = [line.mr, line.ticket, line.branch].filter((x): x is string => typeof x === "string" && x.trim() !== "");
-  if (claimed.length === 0) return true;
-  const texts = line.evidenceIds.map((id) => {
+  const found = line.evidenceIds.flatMap((id) => {
     const e = inv.evidence.find((x) => x.id === id);
-    return e ? `${e.summary}\n${JSON.stringify(e.data ?? null)}` : "";
+    return e ? [toolMetadata(e)] : [];
   });
-  return claimed.every((value) => texts.some((t) => t.includes(value.trim())));
+  const has = (pick: (m: ReturnType<typeof toolMetadata>) => Set<string>, value: string) => found.some((m) => pick(m).has(value));
+  const mr = line.mr?.trim();
+  if (mr && !has((m) => m.mrs, mr.replace(/^!/, ""))) return false;
+  const ticket = line.ticket?.trim();
+  if (ticket && !has((m) => m.tickets, ticket)) return false;
+  const branch = line.branch?.trim();
+  if (branch && !has((m) => m.branches, branch)) return false;
+  return true;
 }
 
 export function validateVerdict(

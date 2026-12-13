@@ -7,6 +7,7 @@
       ],
       "env": {
         "JIRA_BASE_URL": "${user_config.jira_base_url}",
+        "GITLAB_HOST": "${user_config.gitlab_host}",
         "GITLAB_TOKEN": "${user_config.gitlab_token}"
       }
     },

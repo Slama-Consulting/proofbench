@@ -442,7 +442,8 @@ async function dateErrors(repo: string, v: Verdict, resolved: Map<string, string
     if (!sha) continue;
     const r = await git(repo, ["show", "-s", "--no-show-signature", "--format=%as%n%cs", sha]);
     const dates = r.code === 0 ? r.stdout.split("\n").map((d) => d.trim()).filter(Boolean) : [];
-    if (!dates.includes(c.date.trim().slice(0, 10))) return ["DATE_NOT_COMMIT_DATE"];
+    // The whole value: the report prints it as given.
+    if (!dates.includes(c.date.trim())) return ["DATE_NOT_COMMIT_DATE"];
   }
   return [];
 }

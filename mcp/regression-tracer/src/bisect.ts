@@ -1,5 +1,5 @@
 import { execFile, type ChildProcess, type ExecFileException } from "node:child_process";
-import { existsSync, lstatSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve as resolvePath } from "node:path";
 import { git, type GitResult } from "./git.js";
 import { addEvidence, type Evidence, type Investigation, type ReusedAnswer, type Snapshot } from "./investigation.js";
@@ -36,9 +36,36 @@ export const MAX_AUTO_BUDGET_MS = 6 * 3_600_000;
 const SHELLS = new Set(["sh", "bash", "dash", "zsh", "ksh", "mksh", "fish", "csh", "tcsh", "ash", "busybox", "cmd", "powershell", "pwsh"]);
 const commandName = (file: string) => file.split(/[\\/]/).at(-1)!.toLowerCase().replace(/[\s.]+$/, "").replace(/\.exe$/, "");
 
-/** The program `env` would start: the first argument that is neither an option nor an assignment. */
-function behindEnv(command: string[]): string | undefined {
-  return command.slice(1).find((a) => !a.startsWith("-") && !/^[A-Za-z_][A-Za-z0-9_]*=/.test(a));
+/**
+ * The program `env` would start, read as GNU and BSD env read their options: `-u`, `-C`, `-P` and their long
+ * forms take a value, `--` ends the options, assignments come before the program. `-S`/`--split-string` would
+ * rebuild a command line from one argument: `null` refuses it. `undefined`: no program.
+ */
+export function programBehindEnv(args: readonly string[]): string | null | undefined {
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]!;
+    if (a === "--") return args[i + 1];
+    if (a.startsWith("--")) {
+      if (/^--split-string(=|$)/.test(a)) return null;
+      if (/^--(unset|chdir)$/.test(a)) i++;
+      continue;
+    }
+    if (a.startsWith("-") && a.length > 1) {
+      const letters = a.slice(1);
+      for (let j = 0; j < letters.length; j++) {
+        const c = letters[j]!;
+        if (c === "S") return null;
+        if (c === "u" || c === "C" || c === "P") {
+          if (j === letters.length - 1) i++;
+          break;
+        }
+      }
+      continue;
+    }
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(a)) continue;
+    return a;
+  }
+  return undefined;
 }
 
 export type BisectAnswer = "good" | "bad" | "skip";
@@ -749,7 +776,8 @@ function checkAutoInput(command: string[], budgetMs: number, expectedFailure: st
   if (budgetMs > MAX_AUTO_BUDGET_MS) throw new Error(`Budget above ${MAX_AUTO_BUDGET_MS / 3_600_000} hours refused: ${String(budgetMs)}`);
   // Stops a mistake, not a hostile command: the tested program itself does what it wants.
   const head = commandName(command[0]!);
-  const started = head === "env" ? behindEnv(command) : command[0];
+  const started = head === "env" ? programBehindEnv(command.slice(1)) : command[0];
+  if (started === null) throw new Error(`env -S/--split-string refused in an automatic bisect command: ${redact(JSON.stringify(command))}`);
   if (started === undefined || SHELLS.has(commandName(started))) {
     throw new Error(`No shell at the head of an automatic bisect command: ${redact(JSON.stringify(command))}`);
   }
@@ -978,57 +1006,87 @@ async function restoreWorktree(snapshot: OwnedSnapshot, origin: string): Promise
 
 /**
  * The copy is a linked worktree: it shares `config`, `hooks/` and `info/attributes` with the user's repository.
- * Code run by the bisect could plant a hook or a filter there that the user's next commit would run.
+ * Code run by the bisect could plant a hook or a filter there that the user's next commit would run. Everything
+ * is read and put back with lstat: a link is recorded as a link and replaced, never followed.
  */
+type ControlEntry = { kind: "file"; data: Buffer; mode: number } | { kind: "link"; target: string } | { kind: "dir" } | { kind: "other" } | null;
+
 interface GitControl {
   dir: string;
-  files: Map<string, Buffer | null>;
-  hooks: Map<string, { data: Buffer; mode: number }>;
+  files: Map<string, ControlEntry>;
+  hooksDir: ControlEntry;
+  /** Only when `hooks` was a real folder. */
+  hooks: Map<string, ControlEntry>;
+}
+
+function entryAt(p: string): ControlEntry {
+  const st = lstatSync(p, { throwIfNoEntry: false });
+  if (!st) return null;
+  if (st.isSymbolicLink()) return { kind: "link", target: readlinkSync(p) };
+  if (st.isFile()) return { kind: "file", data: readFileSync(p), mode: st.mode };
+  if (st.isDirectory()) return { kind: "dir" };
+  return { kind: "other" };
+}
+
+function sameEntry(a: ControlEntry, b: ControlEntry): boolean {
+  if (a === null || b === null) return a === b;
+  if (a.kind !== b.kind) return false;
+  if (a.kind === "file" && b.kind === "file") return a.mode === b.mode && a.data.equals(b.data);
+  if (a.kind === "link" && b.kind === "link") return a.target === b.target;
+  return true;
+}
+
+/** Removes what is at `p` without following it (a link goes, not its target), then recreates the entry. */
+function putEntry(p: string, e: ControlEntry): void {
+  rmSync(p, { recursive: true, force: true });
+  if (e === null || e.kind === "other") return;
+  if (e.kind === "file") writeFileSync(p, e.data, { mode: e.mode, flag: "wx" });
+  else if (e.kind === "link") symlinkSync(e.target, p);
+  else mkdirSync(p);
 }
 
 async function readGitControl(cwd: string): Promise<GitControl> {
   const common = await git(cwd, ["rev-parse", "--git-common-dir"]);
   must(common, "git rev-parse --git-common-dir");
   const dir = resolvePath(cwd, common.stdout.trim());
-  const read = (p: string) => (existsSync(p) && lstatSync(p).isFile() ? readFileSync(p) : null);
-  const files = new Map<string, Buffer | null>(["config", join("info", "attributes")].map((f) => [f, read(join(dir, f))]));
-  const hooks = new Map<string, { data: Buffer; mode: number }>();
-  const hooksDir = join(dir, "hooks");
-  if (existsSync(hooksDir)) {
-    for (const name of readdirSync(hooksDir)) {
-      const p = join(hooksDir, name);
-      if (lstatSync(p).isFile()) hooks.set(name, { data: readFileSync(p), mode: lstatSync(p).mode });
-    }
+  const files = new Map<string, ControlEntry>(["config", join("info", "attributes")].map((f) => [f, entryAt(join(dir, f))]));
+  const hooksDir = entryAt(join(dir, "hooks"));
+  const hooks = new Map<string, ControlEntry>();
+  if (hooksDir?.kind === "dir") {
+    for (const name of readdirSync(join(dir, "hooks"))) hooks.set(name, entryAt(join(dir, "hooks", name)));
   }
-  return { dir, files, hooks };
+  return { dir, files, hooksDir, hooks };
 }
 
 /** Puts back what changed and returns the paths, relative to the git folder. */
 function restoreGitControl(before: GitControl): string[] {
   const changed: string[] = [];
-  for (const [file, data] of before.files) {
+  for (const [file, entry] of before.files) {
     const p = join(before.dir, file);
-    const now = existsSync(p) && lstatSync(p).isFile() ? readFileSync(p) : existsSync(p) ? Buffer.from("\0not a file") : null;
-    if (data === null ? now === null : now !== null && data.equals(now)) continue;
+    if (sameEntry(entryAt(p), entry)) continue;
     changed.push(file.split("\\").join("/"));
-    if (data === null) rmSync(p, { force: true, recursive: true });
-    else writeFileSync(p, data);
+    putEntry(p, entry);
   }
   const hooksDir = join(before.dir, "hooks");
-  const present = existsSync(hooksDir) ? readdirSync(hooksDir) : [];
-  for (const name of present) {
-    const p = join(hooksDir, name);
-    const old = before.hooks.get(name);
-    const same = old !== undefined && lstatSync(p).isFile() && old.data.equals(readFileSync(p)) && old.mode === lstatSync(p).mode;
-    if (same) continue;
-    changed.push(`hooks/${name}`);
-    rmSync(p, { force: true, recursive: true });
-    if (old) writeFileSync(p, old.data, { mode: old.mode });
+  if (before.hooksDir?.kind !== "dir") {
+    if (!sameEntry(entryAt(hooksDir), before.hooksDir)) {
+      changed.push("hooks");
+      putEntry(hooksDir, before.hooksDir);
+    }
+    return changed;
   }
-  for (const [name, old] of before.hooks) {
-    if (present.includes(name)) continue;
+  if (entryAt(hooksDir)?.kind !== "dir") {
+    changed.push("hooks");
+    putEntry(hooksDir, { kind: "dir" });
+  }
+  // A real folder now: listing it follows no link.
+  const present = readdirSync(hooksDir);
+  for (const name of new Set([...present, ...before.hooks.keys()])) {
+    const p = join(hooksDir, name);
+    const old = before.hooks.get(name) ?? null;
+    if (sameEntry(entryAt(p), old)) continue;
     changed.push(`hooks/${name}`);
-    writeFileSync(join(hooksDir, name), old.data, { mode: old.mode });
+    putEntry(p, old);
   }
   return changed;
 }

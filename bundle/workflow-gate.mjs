@@ -37015,12 +37015,39 @@ function resolveBatch(command2, root) {
   const cmd = join3(process.env.SystemRoot ?? "C:\\Windows", "System32", "cmd.exe");
   return { file: cmd, args: ["/d", "/s", "/c", `"${line}"`], verbatim: true };
 }
+function programBehindEnv(args) {
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === "--") return args[i + 1];
+    if (a.startsWith("--")) {
+      if (/^--split-string(=|$)/.test(a)) return null;
+      if (/^--(unset|chdir)$/.test(a)) i++;
+      continue;
+    }
+    if (a.startsWith("-") && a.length > 1) {
+      const letters = a.slice(1);
+      for (let j = 0; j < letters.length; j++) {
+        const c = letters[j];
+        if (c === "S") return null;
+        if (c === "u" || c === "C" || c === "P") {
+          if (j === letters.length - 1) i++;
+          break;
+        }
+      }
+      continue;
+    }
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(a)) continue;
+    return a;
+  }
+  return void 0;
+}
 function resolveCommand(command2, root, platform = process.platform) {
   const [file2, ...args] = command2;
   if (!file2) refuse("empty command");
   if (SHELLS.has(baseName(file2))) refuse(`no shell at the head of a command: ${JSON.stringify(file2)}`);
   if (baseName(file2) === "env") {
-    const started = args.find((a) => !a.startsWith("-") && !/^[A-Za-z_][A-Za-z0-9_]*=/.test(a));
+    const started = programBehindEnv(args);
+    if (started === null) refuse("env -S/--split-string refused: it rebuilds a command line from one argument");
     if (started === void 0 || SHELLS.has(baseName(started))) refuse(`no shell at the head of a command, even behind env: ${JSON.stringify(started ?? "")}`);
   }
   if (platform === "win32" && BATCH_RE.test(file2)) return resolveBatch(command2, root);

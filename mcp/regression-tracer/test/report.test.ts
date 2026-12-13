@@ -97,10 +97,11 @@ function verdict(over: Partial<Verdict> = {}): Verdict {
 function proven(f: Fixture, over: Partial<Verdict> = {}): Verdict {
   const culprit = f.ev("execution", "culprit", f.shas[2]);
   const good = f.ev("execution", "good", f.shas[1]);
-  const link = f.ev("claim", undefined, undefined, {
-    source: "link_change",
-    summary: "merge request !42 from feature/nul, ticket PROJ-7",
-    data: { mr: "!42", branch: "feature/nul", tickets: ["PROJ-7"] },
+  // As link_change records an MR lead (its ticket key folded in for brevity).
+  const link = f.ev("code_reading", undefined, undefined, {
+    source: "gitlab:merge_request",
+    summary: "Lead: MR !42 contains commit (link, not a cause)",
+    data: { sha: f.shas[2], mr: { iid: 42, sourceBranch: "feature/nul" }, key: "PROJ-7" },
     untrusted: true,
   });
   return verdict({
@@ -1313,7 +1314,7 @@ describe("content", () => {
   it("probable_header_lists_candidates", async () => {
     const f = await fixture();
     const reading = f.ev("code_reading");
-    const links = f.ev("claim", undefined, undefined, { source: "link_change", summary: "merge request !1, ticket PROJ-2", untrusted: true });
+    const links = f.ev("code_reading", undefined, undefined, { source: "gitlab:merge_request", summary: "Lead: MR !1", data: { mr: { iid: 1 }, key: "PROJ-2" }, untrusted: true });
     const v = verdict({
       origin: "PROBABLE_REGRESSION",
       goodStateEvidenceId: f.ev("execution", "good", f.shas[0]),
@@ -1383,7 +1384,7 @@ describe("content", () => {
     f.inv.coverage.examined.push("target:release/3.3");
     const v = proven(f, {
       fixes: [
-        fixLine({ target: "main", status: "FIX_PRESENT_UNTESTED", mr: "!9", evidenceIds: [reading(f, "main", false, "app", "a.txt", withCulprit(f)), f.ev("claim", undefined, undefined, { source: "link_change", summary: "merge request !9", untrusted: true })] }),
+        fixLine({ target: "main", status: "FIX_PRESENT_UNTESTED", mr: "!9", evidenceIds: [reading(f, "main", false, "app", "a.txt", withCulprit(f)), f.ev("code_reading", undefined, undefined, { source: "gitlab:merge_request", summary: "Lead: MR !9", data: { mr: { iid: 9 } }, untrusted: true })] }),
         fixLine({ target: "v3.2", status: "NOT_FIXED_ON_READING", evidenceIds: [reading(f, "v3.2", true)] }),
         fixLine({ target: "release/3.3", status: "NO_FIX_FOUND" }),
       ],
@@ -1540,10 +1541,11 @@ describe("content", () => {
       unknown: ["1. list"],
       noProposedFixReason: attack,
     });
-    v.candidates[0]!.mr = "!1 | fake column\n# Fake";
-    v.candidates[0]!.branch = "[x](http://evil.example)";
-    // Hostile values as a tracker would return them: cited, so accepted, and still escaped in the report.
-    v.candidates[0]!.evidenceIds.push(f.ev("claim", undefined, undefined, { source: "link_change", summary: "!1 | fake column\n# Fake [x](http://evil.example)", untrusted: true }));
+    // A hostile branch name as a tracker could return it: cited, so accepted, and still escaped in the report.
+    const hostile = "!1 | fake column\n# Fake [x](http://evil.example)";
+    v.candidates[0]!.mr = "!1";
+    v.candidates[0]!.branch = hostile;
+    v.candidates[0]!.evidenceIds.push(f.ev("code_reading", undefined, undefined, { source: "gitlab:merge_request", summary: "Lead: MR !1", data: { mr: { iid: 1, sourceBranch: hostile } }, untrusted: true }));
     v.goodStateEvidenceId = f.ev("attestation", "good", f.shas[1], { data: { statement: attack } });
     f.inv.coverage.notExamined.push(attack);
     const { md } = await submitOk(f, v);

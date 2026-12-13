@@ -48,7 +48,20 @@ function parseEntry(o: Record<string, unknown>): Config {
  * it is untrusted (token host, replay command). Missing file or entry: empty config.
  * Invalid JSON or unexpected shape: clear error. Fields of the wrong type are ignored.
  */
+const HOST_RE = /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::\d{1,5})?$/i;
+
+/**
+ * The repository's entry of the user config. Without a gitlabHost there, GITLAB_HOST (set by the plugin settings or
+ * setup.mjs, never by a repository) gives it, when it is a bare host name.
+ */
 export function readConfig(repoPath: string, configPath: string = defaultConfigPath()): Config {
+  const config = readConfigFile(repoPath, configPath);
+  const host = process.env.GITLAB_HOST?.trim();
+  if (!config.gitlabHost && host && HOST_RE.test(host)) config.gitlabHost = host;
+  return config;
+}
+
+function readConfigFile(repoPath: string, configPath: string): Config {
   let raw: string;
   try {
     raw = readFileSync(configPath, "utf8");

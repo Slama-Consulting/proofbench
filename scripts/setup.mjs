@@ -65,7 +65,7 @@ if (Number(process.versions.node.split(".")[0]) < 20) {
 // ---------- configuration (yours: asked here, written only on this machine) ----------
 const QUESTIONS = [
   { env: "JIRA_BASE_URL", opt: "jira-url", servers: ["regression-tracer", "ticket-reader"], ask: "Your Jira URL, for example https://jira.example.com (Enter to skip: no Jira lookups)" },
-  { env: "GITLAB_HOST", opt: "gitlab-host", servers: ["ticket-reader"], ask: "Your GitLab host, for example gitlab.example.com (Enter for gitlab.com)" },
+  { env: "GITLAB_HOST", opt: "gitlab-host", servers: ["regression-tracer", "ticket-reader"], ask: "Your GitLab host, for example gitlab.example.com (Enter for gitlab.com)" },
   { env: "APK_INSPECTOR_JADX", opt: "jadx", servers: ["apk-inspector"], ask: "Full path of your local jadx program, or auto to search PATH (Enter to skip: no apk_decompile)" },
 ];
 

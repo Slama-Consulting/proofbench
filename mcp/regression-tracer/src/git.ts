@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
-import { existsSync, statSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
 
 export interface GitResult {
@@ -118,22 +119,42 @@ export async function noFilters(cwd: string): Promise<NodeJS.ProcessEnv> {
 const commonDirs = new Map<string, string | null>();
 const filterCache = new Map<string, { stamp: string; env: NodeJS.ProcessEnv }>();
 
-/** Size and date of every config file that can define a filter: a change, even by the tested code, is seen. */
+const MAX_INCLUDE_DEPTH = 5;
+
+/** `path = …` values of a config file: its include and includeIf targets (over-reading only costs a hash). */
+function includedPaths(file: string, text: string, home: string): string[] {
+  return [...text.matchAll(/^\s*path\s*=\s*"?([^"\n]+?)"?\s*$/gim)].map(([, raw]) => {
+    const p = raw!.trim();
+    if (p.startsWith("~/")) return join(home, p.slice(2));
+    return isAbsolute(p) ? p : resolve(dirname(file), p);
+  });
+}
+
+/**
+ * The content of every config file that can define a filter, the files they include, recursively: a change, even
+ * one that keeps size and date, or one in an included file, is seen.
+ */
 function configStamp(commonDir: string): string {
   const home = process.env.HOME ?? process.env.USERPROFILE ?? "";
   const xdg = process.env.XDG_CONFIG_HOME ?? (home ? join(home, ".config") : "");
-  const files = [join(commonDir, "config"), join(commonDir, "config.worktree"), home && join(home, ".gitconfig"), xdg && join(xdg, "git", "config"), process.env.GIT_CONFIG_GLOBAL ?? ""];
-  return files
-    .filter(Boolean)
-    .map((f) => {
-      try {
-        const st = statSync(f);
-        return `${f}:${st.size}:${st.mtimeMs}`;
-      } catch {
-        return `${f}:-`;
-      }
-    })
-    .join("|");
+  const roots = [join(commonDir, "config"), join(commonDir, "config.worktree"), home && join(home, ".gitconfig"), xdg && join(xdg, "git", "config"), process.env.GIT_CONFIG_GLOBAL ?? ""].filter(Boolean);
+  const hash = createHash("sha256");
+  const seen = new Set<string>();
+  const visit = (file: string, depth: number) => {
+    if (seen.has(file) || depth > MAX_INCLUDE_DEPTH) return;
+    seen.add(file);
+    let text: string;
+    try {
+      text = readFileSync(file, "utf8");
+    } catch {
+      hash.update(`${file}\0-\0`);
+      return;
+    }
+    hash.update(`${file}\0${text}\0`);
+    for (const included of includedPaths(file, text, home)) visit(included, depth + 1);
+  };
+  for (const root of roots) visit(root, 0);
+  return hash.digest("hex");
 }
 
 /** `noFilters`, read again only when a config file changed. */
