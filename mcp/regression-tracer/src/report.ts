@@ -119,6 +119,8 @@ const CODE_FIXED_CAVEAT = "code literally absent, not tested";
 const LATER_COMMITS_CAVEAT = "later commits of the target not tested";
 const SHALLOW_NOTE = "shallow clone, history truncated: dig deeper before concluding";
 const ERROR_NOTES: Record<string, string> = {
+  METADATA_NOT_IN_EVIDENCE: "an MR, a ticket or a branch that none of the evidence cited by its line contains: cite the link_change result, or leave it out",
+  DATE_NOT_COMMIT_DATE: "the date is neither the author nor the committer date of the commit (YYYY-MM-DD): leave it out or copy it from git",
   TEST_REQUIRED: PAIR_SCENARIO_NOTE,
   GOOD_STATE_NOT_ANCESTOR: "the good state contains the culprit, or has no common history with it",
   TEST_WITHOUT_CULPRIT: "the tested commit does not contain the culprit: what never had it fixed nothing",
@@ -432,12 +434,26 @@ async function resolveVerdictShas(inv: Investigation, repo: string, v: Verdict):
 }
 
 /** Checks in the repository what `validateVerdict` cannot see. What git does not confirm is refused. */
+/** A candidate's date is the author or committer date of its commit, as git gives it, never one the model writes. */
+async function dateErrors(repo: string, v: Verdict, resolved: Map<string, string | null>): Promise<string[]> {
+  for (const c of v.candidates) {
+    if (c.date === undefined || c.date.trim() === "") continue;
+    const sha = resolved.get(c.sha);
+    if (!sha) continue;
+    const r = await git(repo, ["show", "-s", "--no-show-signature", "--format=%as%n%cs", sha]);
+    const dates = r.code === 0 ? r.stdout.split("\n").map((d) => d.trim()).filter(Boolean) : [];
+    if (!dates.includes(c.date.trim().slice(0, 10))) return ["DATE_NOT_COMMIT_DATE"];
+  }
+  return [];
+}
+
 export async function gitVerdictErrors(inv: Investigation, repo: string, v: Verdict): Promise<string[]> {
   const resolved = await resolveVerdictShas(inv, repo, v);
   const errors = [
     ...([...resolved.values()].includes(null) ? ["SHA_UNKNOWN"] : []),
     ...(await regressionErrors(inv, repo, v, resolved)),
     ...(await targetErrors(inv, repo, v, resolved)),
+    ...(await dateErrors(repo, v, resolved)),
   ];
   return explainErrors(repo, [...new Set(errors)]);
 }
@@ -654,6 +670,14 @@ async function buildFixes(inv: Investigation, repo: string, v: Verdict): Promise
   return fixes;
 }
 
+/** Evidence this server did not protect: it was on disk when the investigation was reloaded without its seal. */
+function unsealedFlags(inv: Investigation): string[] {
+  const n = inv.unsealed?.evidenceCount ?? 0;
+  if (n === 0) return [];
+  const range = n === 1 ? "E1" : `E1–E${n}`;
+  return [`${range} were reloaded from disk on ${inv.unsealed!.at} without the server's seal (a restart or another process): they could have been edited before that reload`];
+}
+
 function buildReport(
   inv: Investigation,
   repoId: string,
@@ -673,7 +697,7 @@ function buildReport(
     goodState: buildGoodState(inv, v),
     attestations: buildAttestations(inv, v, relied),
     intermittency: buildIntermittency(inv),
-    flags: buildFlags(inv, v),
+    flags: [...unsealedFlags(inv), ...buildFlags(inv, v)],
     scores: scoreVerdict(inv, v),
     fixes,
     ...(v.proposedFix ? { proposedFix: v.proposedFix } : { noProposedFixReason: v.noProposedFixReason }),

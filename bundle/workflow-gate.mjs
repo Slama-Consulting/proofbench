@@ -36657,7 +36657,7 @@ var StdioServerTransport = class {
 
 // mcp/workflow-gate/src/gate.ts
 import { createHash, randomUUID } from "node:crypto";
-import { lstatSync as lstatSync3, mkdirSync, readdirSync, readFileSync as readFileSync2, readlinkSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync as lstatSync3, mkdirSync, readdirSync, readFileSync as readFileSync2, readlinkSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute as isAbsolute3, join as join4, relative as relative2, resolve as resolve3, sep } from "node:path";
 
@@ -36989,7 +36989,7 @@ var IS_WIN2 = process.platform === "win32";
 var SHELL_META_RE = /[&|<>^%!"\r\n]/;
 var BATCH_RE = /\.(bat|cmd)[\s.]*$/i;
 var STRICT_BATCH_RE = /\.(bat|cmd)$/i;
-var SHELLS = /* @__PURE__ */ new Set(["cmd", "powershell", "pwsh", "bash", "sh"]);
+var SHELLS = /* @__PURE__ */ new Set(["cmd", "powershell", "pwsh", "bash", "sh", "dash", "zsh", "ksh", "mksh", "fish", "csh", "tcsh", "ash", "busybox"]);
 function commandEnv() {
   return Object.fromEntries(
     Object.entries(process.env).filter(([k, v]) => !STRIPPED_ENV2.has(k.toUpperCase()) && !isSecretEnv(k, v))
@@ -37019,6 +37019,10 @@ function resolveCommand(command2, root, platform = process.platform) {
   const [file2, ...args] = command2;
   if (!file2) refuse("empty command");
   if (SHELLS.has(baseName(file2))) refuse(`no shell at the head of a command: ${JSON.stringify(file2)}`);
+  if (baseName(file2) === "env") {
+    const started = args.find((a) => !a.startsWith("-") && !/^[A-Za-z_][A-Za-z0-9_]*=/.test(a));
+    if (started === void 0 || SHELLS.has(baseName(started))) refuse(`no shell at the head of a command, even behind env: ${JSON.stringify(started ?? "")}`);
+  }
   if (platform === "win32" && BATCH_RE.test(file2)) return resolveBatch(command2, root);
   return { file: file2, args, verbatim: false };
 }
@@ -37138,33 +37142,47 @@ function fileFor(id, root) {
   if (!UUID_RE.test(id)) throw new Error(`Invalid gate id: ${JSON.stringify(id)}`);
   return join4(root, `${id}.json`);
 }
+var sealed = /* @__PURE__ */ new Map();
+var fingerprint = (text) => createHash("sha256").update(text).digest("hex");
 function saveGate(gate, root = defaultGatesDir()) {
   const file2 = fileFor(gate.id, root);
-  mkdirSync(root, { recursive: true });
+  mkdirSync(root, { recursive: true, mode: 448 });
+  if (process.platform !== "win32") chmodSync(root, 448);
+  const text = JSON.stringify(gate, null, 2);
   const tmp = `${file2}.${process.pid}.${randomUUID()}.tmp`;
-  writeFileSync(tmp, JSON.stringify(gate, null, 2), "utf8");
+  writeFileSync(tmp, text, { encoding: "utf8", mode: 384 });
   renameSync(tmp, file2);
+  sealed.set(gate.id.toLowerCase(), fingerprint(text));
 }
-function loadGate(id, root = defaultGatesDir()) {
+function readGateFile(id, root) {
   const file2 = fileFor(id, root);
+  let text;
   let gate;
   try {
-    gate = JSON.parse(readFileSync2(file2, "utf8"));
+    text = readFileSync2(file2, "utf8");
+    gate = JSON.parse(text);
   } catch (e) {
     if (e.code === "ENOENT") throw new Error(`Gate not found: ${id}`);
     throw e;
   }
   if (typeof gate.id !== "string" || gate.id.toLowerCase() !== id.toLowerCase()) throw new Error(`Inconsistent gate file: ${id}`);
+  return { gate, text };
+}
+function loadGate(id, root = defaultGatesDir()) {
+  const { gate, text } = readGateFile(id, root);
+  const seal = sealed.get(id.toLowerCase());
+  if (seal === void 0) throw new Error(`Gate not opened by this server (another session, or the server restarted): open a new gate with gate_start (${id})`);
+  if (seal !== fingerprint(text)) throw new Error(`Gate file modified outside the server: refused (${id})`);
   return gate;
 }
 var DAY_MS = 24 * 36e5;
 function otherGates(gate, root = defaultGatesDir()) {
-  mkdirSync(root, { recursive: true });
+  mkdirSync(root, { recursive: true, mode: 448 });
   const names = readdirSync(root, { withFileTypes: true }).filter((d) => d.isFile() && d.name.endsWith(".json"));
   const others = [];
   for (const { name } of names) {
     try {
-      const other = loadGate(name.slice(0, -".json".length), root);
+      const other = readGateFile(name.slice(0, -".json".length), root).gate;
       const recent = Date.now() - Date.parse(other.createdAt) < DAY_MS;
       if (other.id !== gate.id && other.repo === gate.repo && recent) {
         others.push({ gateId: other.id, workflow: other.workflow, createdAt: other.createdAt, score: other.lastScore ?? null });
@@ -37309,7 +37327,8 @@ async function startGate(input2, root) {
     ...watchIgnored.length > 0 ? { watchIgnored } : {},
     commands: Object.fromEntries(Object.entries(input2.commands).map(([key, command2]) => [key, maskArgv(command2)])),
     ...input2.lintMarker === void 0 ? {} : { lintMarker: input2.lintMarker },
-    ...authorizedBy ? { authorizedBy } : {},
+    // Network tests: the hosts are read now and sealed with the gate, so that a later edit of config.json does not count.
+    ...authorizedBy ? { authorizedBy, stagingHosts: input2.readStagingHosts?.(repo) ?? [] } : {},
     notes: {},
     proofs: [],
     httpCount: 0,
@@ -37320,7 +37339,7 @@ async function startGate(input2, root) {
   saveGate(gate, root);
   const steps = CHECKLISTS[gate.workflow];
   const missingCommands = [...new Set(steps.filter((s) => s.command && s.required && !commandFor(gate, s)).map((s) => s.command))];
-  return { gateId: gate.id, workflow: gate.workflow, repo, sha: gate.sha, steps, missingCommands, recentGates };
+  return { gateId: gate.id, workflow: gate.workflow, repo, sha: gate.sha, steps, missingCommands, recentGates, ...gate.stagingHosts ? { stagingHosts: gate.stagingHosts } : {} };
 }
 async function runStep(gate, stepId, timeoutMs2 = DEFAULT_TIMEOUT_MS2) {
   const step = stepOf(gate, stepId);
@@ -37449,6 +37468,11 @@ async function controlChanges(gate, base, proofs, state, ev) {
   for (const path of Object.keys(before)) {
     if (!(path in state.untracked) && !lstatSync3(join4(repo, path), { throwIfNoEntry: false })) changes.push(["D", path]);
   }
+  for (const change of changes) {
+    const [status, path] = change;
+    if (status !== "A" || !(path in before) || path in state.untracked) continue;
+    if (hashUntracked([path], (p) => readUntracked(repo, p)) !== before[path]) change[0] = "C*";
+  }
   const cited = commandFiles(gate);
   for (const [status, path] of changes) {
     if (path.startsWith(".proofbench/")) continue;
@@ -37457,6 +37481,7 @@ async function controlChanges(gate, base, proofs, state, ev) {
     else if (kind === "test" && status === "D") flag(ev, 8, `test deleted: ${path}`);
     else if (kind === "test" && status === "A" && gate.workflow !== "clean-up") ev.warnings.push(`test added: ${path}`);
     else if (kind === "test" && status === "M" && gate.workflow !== "clean-up" && await onlyAdditions(repo, base.sha, path)) ev.warnings.push(`test extended, added lines only: ${path}`);
+    else if (kind === "test" && status === "C*") flag(ev, 9, `test ${path}: new at the before-proof, changed since the before-proof`);
     else if (kind === "test") flag(ev, 9, `test ${status === "A" ? "added" : "modified"} since the before-proof: ${path}`);
   }
   if (proofs.some((p) => p.commandFiles !== base.commandFiles)) flag(ev, 9, "files cited by the commands changed, read from disk");
@@ -37516,6 +37541,11 @@ async function evaluate(gate, state) {
     else if (gap) set2(step, "missing", gap);
     else set2(step, "noted");
   }
+  for (const step of steps.filter((st) => st.kind === "run" && !st.before && counted.has(st.id))) {
+    const mine = gate.proofs.filter((p) => p.step === step.id);
+    const failed = mine.slice(0, mine.indexOf(counted.get(step.id))).filter((p) => !meets(step, p)).length;
+    if (failed > 0) ev.warnings.push(`${step.id} failed ${failed} time${failed > 1 ? "s" : ""} before it passed`);
+  }
   const earliest = gate.proofs.find((p) => p.exitCode !== null && stepOf(gate, p.step).before);
   if (earliest) await controlChanges(gate, earliest, [...counted.values()], state, ev);
   const base = counted.get("tests_before") ?? counted.get("failing_test_before");
@@ -37550,7 +37580,7 @@ async function statusOf(gate) {
 }
 
 // mcp/workflow-gate/src/network.ts
-import { readFileSync as readFileSync3, realpathSync as realpathSync2 } from "node:fs";
+import { existsSync as existsSync3, readFileSync as readFileSync3, realpathSync as realpathSync2, statSync as statSync2 } from "node:fs";
 import { homedir as homedir2 } from "node:os";
 import { join as join5, resolve as resolve4 } from "node:path";
 var MAX_REQUESTS = 200;
@@ -37575,6 +37605,9 @@ function repoKey(path) {
   return process.platform === "win32" ? out.toLowerCase() : out;
 }
 function stagingHosts(repo, configPath = defaultConfigPath()) {
+  if (process.platform !== "win32" && existsSync3(configPath) && (statSync2(configPath).mode & 18) !== 0) {
+    throw new Error(`config.json is writable by other users: refused (${configPath}). Run chmod 600 on it.`);
+  }
   let repos;
   try {
     repos = JSON.parse(readFileSync3(configPath, "utf8")).repos;
@@ -37586,6 +37619,7 @@ function stagingHosts(repo, configPath = defaultConfigPath()) {
   const entry = Object.entries(repos).find(([key]) => repoKey(key) === wanted)?.[1];
   return Array.isArray(entry?.stagingHosts) ? entry.stagingHosts.filter((h) => typeof h === "string").map((h) => h.toLowerCase()) : [];
 }
+var PRODUCTION_LABELS = /* @__PURE__ */ new Set(["prd", "live", "production"]);
 function checkTarget(rawUrl, hosts) {
   let url2;
   try {
@@ -37595,11 +37629,11 @@ function checkTarget(rawUrl, hosts) {
   }
   const host = url2.hostname.toLowerCase();
   if (url2.username || url2.password) throw new Error("URL refused: credentials in the URL");
-  if (host.includes("prod")) throw new Error(`Host refused: never production (${host})`);
+  if (host.includes("prod") || host.split(/[.-]/).some((label) => PRODUCTION_LABELS.has(label))) throw new Error(`Host refused: never production (${host})`);
   if (url2.protocol !== "https:" && !(url2.protocol === "http:" && LOCAL_HOSTS.has(host))) {
     throw new Error("URL refused: HTTPS required outside localhost");
   }
-  if (!hosts.includes(host) && !hosts.includes(url2.host.toLowerCase())) throw new Error(`Host refused, not in stagingHosts: ${host}`);
+  if (!hosts.includes(host) && !hosts.includes(url2.host.toLowerCase())) throw new Error(`Host refused, not in the staging hosts frozen at gate_start: ${host}`);
   return url2;
 }
 var SENSITIVE_FIELD_RE = /jwt|session|refresh|password|passwd|token|secret/i;
@@ -37652,7 +37686,7 @@ function createLimiter() {
 async function httpProbe(gate, input2, limiter, opts) {
   const step = stepOf(gate, "api_staging");
   if (!gate.authorizedBy) throw new Error("Network test refused: authorizedBy missing from gate_start");
-  const url2 = checkTarget(input2.url, stagingHosts(gate.repo, opts.configPath));
+  const url2 = checkTarget(input2.url, gate.stagingHosts ?? []);
   if (Object.keys(input2.headers ?? {}).some((h) => METHOD_OVERRIDE_RE.test(h))) throw new Error("Header refused: it would change the method, GET or POST only");
   if (gate.httpCount >= MAX_REQUESTS) throw new Error(`Limit reached: ${MAX_REQUESTS} requests per gate`);
   gate.httpCount += 1;
@@ -37762,7 +37796,7 @@ function renderReport(gate, data) {
   const list = (lines) => lines.length > 0 ? lines.join("\n") : "- none";
   return `${[
     `# Gate ${escapeMarkdown(gate.workflow)}: ${data.score}/10`,
-    `Final commit: ${data.sha}. Score computed by the server.${gate.authorizedBy ? ` Network tests authorized by: ${escapeMarkdown(gate.authorizedBy)}.` : ""}`,
+    `Final commit: ${data.sha}. Score computed by the server.${gate.authorizedBy ? ` Network tests: authorization text given at gate_start by the agent, quoting the user: "${escapeMarkdown(gate.authorizedBy)}".` : ""}`,
     ...data.conclusion ? [`## Conclusion
 
 ${data.conclusion}`] : [],
@@ -37871,16 +37905,17 @@ async function revertFails(gate, input2, timeoutMs2 = DEFAULT_TIMEOUT_MS2, baseD
   const copy = join7(parentDir, randomUUID3().slice(0, 8));
   mkdirSync3(parentDir, { recursive: true });
   try {
-    await gitOut(gate.repo, ["worktree", "add", "--detach", "--quiet", copy, parent]);
-    await gitOut(copy, ["checkout", "--quiet", fix, "--", `:(literal)${testFile}`]);
+    const safe = { env: await noFilters(gate.repo) };
+    await gitOut(gate.repo, ["worktree", "add", "--detach", "--quiet", copy, parent], safe);
+    await gitOut(copy, ["checkout", "--quiet", fix, "--", `:(literal)${testFile}`], safe);
     copyInto(gate.repo, copy, copyFiles, copyDirs);
     checkCommand(command2, copy);
     const reverted = await runCommand(command2, copy, timeoutMs2);
     let controlExitCode;
     let failure2 = reverted.failure;
     if (reverted.exitCode !== null && reverted.exitCode !== 0) {
-      await gitOut(copy, ["checkout", "--quiet", "--force", "--detach", fix]);
-      await gitOut(copy, ["clean", "-fdxq"]);
+      await gitOut(copy, ["checkout", "--quiet", "--force", "--detach", fix], safe);
+      await gitOut(copy, ["clean", "-fdxq"], safe);
       copyInto(gate.repo, copy, copyFiles, copyDirs);
       const control = await runCommand(command2, copy, timeoutMs2);
       controlExitCode = control.exitCode;
@@ -38148,7 +38183,7 @@ function createServer(deps = {}) {
   }
   tool(
     "gate_start",
-    "Opens a gate: workflow, repo, commands as arrays. Only these commands will run. authorizedBy (written text) is required for any network test.",
+    "Opens a gate: workflow, repo, commands as arrays. Only these commands will run. authorizedBy (written text) is required for any network test; the staging hosts of ~/.proofbench/config.json are then read once, listed in the result and frozen for the gate.",
     SENSITIVE,
     external_exports.strictObject({
       workflow: external_exports.enum(["security-audit", "clean-up", "build-feature", "fix-bug"]),
@@ -38164,7 +38199,14 @@ function createServer(deps = {}) {
       watchIgnored: external_exports.array(external_exports.string()).optional(),
       authorizedBy: external_exports.string().optional()
     }),
-    ({ commands, ...rest }) => startGate({ ...rest, commands: Object.fromEntries(Object.entries(commands).filter(([, c]) => c !== void 0)) }, gatesDir)
+    ({ commands, ...rest }) => startGate(
+      {
+        ...rest,
+        readStagingHosts: (repo) => stagingHosts(repo, configPath),
+        commands: Object.fromEntries(Object.entries(commands).filter(([, c]) => c !== void 0))
+      },
+      gatesDir
+    )
   );
   tool(
     "gate_run",
@@ -38200,7 +38242,7 @@ function createServer(deps = {}) {
   );
   tool(
     "gate_http",
-    "One GET or POST request to a host listed in the repo's stagingHosts, never production, without following redirects, one per second, 200 per gate.",
+    "One GET or POST request to a staging host frozen at gate_start, never production, without following redirects, one per second, 200 per gate.",
     SENSITIVE,
     external_exports.strictObject({
       gateId,

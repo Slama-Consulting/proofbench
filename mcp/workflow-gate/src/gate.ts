@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { CHECKLISTS, type CommandKey, type Step, type Workflow } from "./checklists.js";
@@ -48,6 +48,8 @@ export interface Gate {
   /** Source roots whose ignored files still go into the hash. */
   watchIgnored?: string[];
   authorizedBy?: string;
+  /** `stagingHosts` of `~/.proofbench/config.json`, read once at `gate_start` when network tests are authorized. */
+  stagingHosts?: string[];
   notes: Record<string, string>;
   examined?: Record<string, { file: string; sha256: string }>;
   proofs: Proof[];
@@ -93,25 +95,46 @@ function fileFor(id: string, root: string): string {
   return join(root, `${id}.json`);
 }
 
+/**
+ * The fingerprint of every gate file this process wrote. The agent runs as the same user and can edit the
+ * file, but not this memory: a file that differs, or that this process never wrote, is refused.
+ */
+const sealed = new Map<string, string>();
+const fingerprint = (text: string) => createHash("sha256").update(text).digest("hex");
+
 export function saveGate(gate: Gate, root: string = defaultGatesDir()): void {
   const file = fileFor(gate.id, root);
-  mkdirSync(root, { recursive: true });
+  mkdirSync(root, { recursive: true, mode: 0o700 });
+  if (process.platform !== "win32") chmodSync(root, 0o700);
+  const text = JSON.stringify(gate, null, 2);
   const tmp = `${file}.${process.pid}.${randomUUID()}.tmp`;
-  writeFileSync(tmp, JSON.stringify(gate, null, 2), "utf8");
+  writeFileSync(tmp, text, { encoding: "utf8", mode: 0o600 });
   renameSync(tmp, file);
+  sealed.set(gate.id.toLowerCase(), fingerprint(text));
 }
 
-export function loadGate(id: string, root: string = defaultGatesDir()): Gate {
+/** The file as it is on disk, checked only for its id: for listing, never for running or scoring. */
+function readGateFile(id: string, root: string): { gate: Gate; text: string } {
   const file = fileFor(id, root);
+  let text: string;
   let gate: Gate;
   try {
-    gate = JSON.parse(readFileSync(file, "utf8")) as Gate;
+    text = readFileSync(file, "utf8");
+    gate = JSON.parse(text) as Gate;
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === "ENOENT") throw new Error(`Gate not found: ${id}`);
     throw e;
   }
   // The id in the file builds paths: it must be the validated one from the file name.
   if (typeof gate.id !== "string" || gate.id.toLowerCase() !== id.toLowerCase()) throw new Error(`Inconsistent gate file: ${id}`);
+  return { gate, text };
+}
+
+export function loadGate(id: string, root: string = defaultGatesDir()): Gate {
+  const { gate, text } = readGateFile(id, root);
+  const seal = sealed.get(id.toLowerCase());
+  if (seal === undefined) throw new Error(`Gate not opened by this server (another session, or the server restarted): open a new gate with gate_start (${id})`);
+  if (seal !== fingerprint(text)) throw new Error(`Gate file modified outside the server: refused (${id})`);
   return gate;
 }
 
@@ -119,12 +142,12 @@ const DAY_MS = 24 * 3_600_000;
 
 /** Other gates for the repo in the last 24 h: redoing a gate until it scores 10 must be visible. */
 export function otherGates(gate: Gate, root: string = defaultGatesDir()): { gateId: string; workflow: string; createdAt: string; score: number | null }[] {
-  mkdirSync(root, { recursive: true });
+  mkdirSync(root, { recursive: true, mode: 0o700 });
   const names = readdirSync(root, { withFileTypes: true }).filter((d) => d.isFile() && d.name.endsWith(".json"));
   const others: { gateId: string; workflow: string; createdAt: string; score: number | null }[] = [];
   for (const { name } of names) {
     try {
-      const other = loadGate(name.slice(0, -".json".length), root);
+      const other = readGateFile(name.slice(0, -".json".length), root).gate;
       const recent = Date.now() - Date.parse(other.createdAt) < DAY_MS;
       if (other.id !== gate.id && other.repo === gate.repo && recent) {
         others.push({ gateId: other.id, workflow: other.workflow, createdAt: other.createdAt, score: other.lastScore ?? null });
@@ -291,6 +314,8 @@ export interface StartInput {
   lintMarker?: string | undefined;
   watchIgnored?: string[] | undefined;
   authorizedBy?: string | undefined;
+  /** Reads the user's config.json for the repository: called once, only when authorizedBy is given. */
+  readStagingHosts?: ((repo: string) => string[]) | undefined;
 }
 
 export async function startGate(input: StartInput, root?: string) {
@@ -314,7 +339,8 @@ export async function startGate(input: StartInput, root?: string) {
     ...(watchIgnored.length > 0 ? { watchIgnored } : {}),
     commands: Object.fromEntries(Object.entries(input.commands).map(([key, command]) => [key, maskArgv(command)])),
     ...(input.lintMarker === undefined ? {} : { lintMarker: input.lintMarker }),
-    ...(authorizedBy ? { authorizedBy } : {}),
+    // Network tests: the hosts are read now and sealed with the gate, so that a later edit of config.json does not count.
+    ...(authorizedBy ? { authorizedBy, stagingHosts: input.readStagingHosts?.(repo) ?? [] } : {}),
     notes: {},
     proofs: [],
     httpCount: 0,
@@ -325,7 +351,7 @@ export async function startGate(input: StartInput, root?: string) {
   saveGate(gate, root);
   const steps = CHECKLISTS[gate.workflow];
   const missingCommands = [...new Set(steps.filter((s) => s.command && s.required && !commandFor(gate, s)).map((s) => s.command as string))];
-  return { gateId: gate.id, workflow: gate.workflow, repo, sha: gate.sha, steps, missingCommands, recentGates };
+  return { gateId: gate.id, workflow: gate.workflow, repo, sha: gate.sha, steps, missingCommands, recentGates, ...(gate.stagingHosts ? { stagingHosts: gate.stagingHosts } : {}) };
 }
 
 export async function runStep(gate: Gate, stepId: string, timeoutMs: number = DEFAULT_TIMEOUT_MS) {
@@ -488,6 +514,13 @@ async function controlChanges(gate: Gate, base: Proof, proofs: readonly Proof[],
     // Committed since, it has not vanished: the diff judges it.
     if (!(path in state.untracked) && !lstatSync(join(repo, path), { throwIfNoEntry: false })) changes.push(["D", path]);
   }
+  // A file that was new at the before-proof is "added" for the diff, which compares with the commit: its content
+  // must still be the one that failed, otherwise the test was rewritten after its proof.
+  for (const change of changes) {
+    const [status, path] = change;
+    if (status !== "A" || !(path in before) || path in state.untracked) continue;
+    if (hashUntracked([path], (p) => readUntracked(repo, p)) !== before[path]) change[0] = "C*";
+  }
   const cited = commandFiles(gate);
   for (const [status, path] of changes) {
     if (path.startsWith(".proofbench/")) continue;
@@ -496,6 +529,7 @@ async function controlChanges(gate: Gate, base: Proof, proofs: readonly Proof[],
     else if (kind === "test" && status === "D") flag(ev, 8, `test deleted: ${path}`);
     else if (kind === "test" && status === "A" && gate.workflow !== "clean-up") ev.warnings.push(`test added: ${path}`);
     else if (kind === "test" && status === "M" && gate.workflow !== "clean-up" && (await onlyAdditions(repo, base.sha, path))) ev.warnings.push(`test extended, added lines only: ${path}`);
+    else if (kind === "test" && status === "C*") flag(ev, 9, `test ${path}: new at the before-proof, changed since the before-proof`);
     else if (kind === "test") flag(ev, 9, `test ${status === "A" ? "added" : "modified"} since the before-proof: ${path}`);
   }
   if (proofs.some((p) => p.commandFiles !== base.commandFiles)) flag(ev, 9, "files cited by the commands changed, read from disk");
@@ -560,6 +594,12 @@ export async function evaluate(gate: Gate, state: RepoState): Promise<Evaluation
     else if (!gate.notes[step.id]?.trim()) set(step, "missing", "note missing");
     else if (gap) set(step, "missing", gap);
     else set(step, "noted");
+  }
+  // A step run again until it passes is visible: a flaky test, or a change between the runs.
+  for (const step of steps.filter((st) => st.kind === "run" && !st.before && counted.has(st.id))) {
+    const mine = gate.proofs.filter((p) => p.step === step.id);
+    const failed = mine.slice(0, mine.indexOf(counted.get(step.id)!)).filter((p) => !meets(step, p)).length;
+    if (failed > 0) ev.warnings.push(`${step.id} failed ${failed} time${failed > 1 ? "s" : ""} before it passed`);
   }
   const earliest = gate.proofs.find((p) => p.exitCode !== null && stepOf(gate, p.step).before);
   if (earliest) await controlChanges(gate, earliest, [...counted.values()], state, ev);

@@ -1,4 +1,5 @@
 import { execFile, type ChildProcess, type ExecFileException } from "node:child_process";
+import { existsSync, lstatSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve as resolvePath } from "node:path";
 import { git, type GitResult } from "./git.js";
 import { addEvidence, type Evidence, type Investigation, type ReusedAnswer, type Snapshot } from "./investigation.js";
@@ -26,7 +27,19 @@ export type BisectAutoStep = BisectStep & {
   stoppedByBudget: boolean;
   /** Why the loop stopped before the end; absent if the bisect completed. */
   stopReason?: string;
+  /** Git control files of the repository that the tested code changed, put back after the run. */
+  gitControlRestored?: string[];
 };
+
+/** Same ceiling as a workflow-gate step. */
+export const MAX_AUTO_BUDGET_MS = 6 * 3_600_000;
+const SHELLS = new Set(["sh", "bash", "dash", "zsh", "ksh", "mksh", "fish", "csh", "tcsh", "ash", "busybox", "cmd", "powershell", "pwsh"]);
+const commandName = (file: string) => file.split(/[\\/]/).at(-1)!.toLowerCase().replace(/[\s.]+$/, "").replace(/\.exe$/, "");
+
+/** The program `env` would start: the first argument that is neither an option nor an assignment. */
+function behindEnv(command: string[]): string | undefined {
+  return command.slice(1).find((a) => !a.startsWith("-") && !/^[A-Za-z_][A-Za-z0-9_]*=/.test(a));
+}
 
 export type BisectAnswer = "good" | "bad" | "skip";
 
@@ -635,8 +648,8 @@ function isSecretName(name: string): boolean {
   return SECRET_ENV.has(upper) || SECRET_NAME_RE.test(upper);
 }
 
-/** The code under test receives neither the server's credentials nor its caller's git settings. */
-function commandEnv(): NodeJS.ProcessEnv {
+/** The code under test, and retrace, receive neither the server's credentials nor its caller's git settings. */
+export function commandEnv(): NodeJS.ProcessEnv {
   return Object.fromEntries(
     Object.entries(process.env).filter(([k]) => !STRIPPED_ENV.has(k.toUpperCase()) && !isSecretName(k)),
   );
@@ -732,6 +745,13 @@ function checkAutoInput(command: string[], budgetMs: number, expectedFailure: st
   if (!valid) throw new Error(`Invalid command: ${redact(JSON.stringify(command) ?? "")}`);
   if (typeof budgetMs !== "number" || !Number.isFinite(budgetMs) || budgetMs <= 0) {
     throw new Error(`Invalid budget: ${String(budgetMs)}`);
+  }
+  if (budgetMs > MAX_AUTO_BUDGET_MS) throw new Error(`Budget above ${MAX_AUTO_BUDGET_MS / 3_600_000} hours refused: ${String(budgetMs)}`);
+  // Stops a mistake, not a hostile command: the tested program itself does what it wants.
+  const head = commandName(command[0]!);
+  const started = head === "env" ? behindEnv(command) : command[0];
+  if (started === undefined || SHELLS.has(commandName(started))) {
+    throw new Error(`No shell at the head of an automatic bisect command: ${redact(JSON.stringify(command))}`);
   }
   if (expectedFailure !== undefined && (typeof expectedFailure !== "string" || expectedFailure === "")) {
     throw new Error(`Invalid expectedFailure: ${redact(JSON.stringify(expectedFailure) ?? "")}`);
@@ -956,6 +976,63 @@ async function restoreWorktree(snapshot: OwnedSnapshot, origin: string): Promise
   }
 }
 
+/**
+ * The copy is a linked worktree: it shares `config`, `hooks/` and `info/attributes` with the user's repository.
+ * Code run by the bisect could plant a hook or a filter there that the user's next commit would run.
+ */
+interface GitControl {
+  dir: string;
+  files: Map<string, Buffer | null>;
+  hooks: Map<string, { data: Buffer; mode: number }>;
+}
+
+async function readGitControl(cwd: string): Promise<GitControl> {
+  const common = await git(cwd, ["rev-parse", "--git-common-dir"]);
+  must(common, "git rev-parse --git-common-dir");
+  const dir = resolvePath(cwd, common.stdout.trim());
+  const read = (p: string) => (existsSync(p) && lstatSync(p).isFile() ? readFileSync(p) : null);
+  const files = new Map<string, Buffer | null>(["config", join("info", "attributes")].map((f) => [f, read(join(dir, f))]));
+  const hooks = new Map<string, { data: Buffer; mode: number }>();
+  const hooksDir = join(dir, "hooks");
+  if (existsSync(hooksDir)) {
+    for (const name of readdirSync(hooksDir)) {
+      const p = join(hooksDir, name);
+      if (lstatSync(p).isFile()) hooks.set(name, { data: readFileSync(p), mode: lstatSync(p).mode });
+    }
+  }
+  return { dir, files, hooks };
+}
+
+/** Puts back what changed and returns the paths, relative to the git folder. */
+function restoreGitControl(before: GitControl): string[] {
+  const changed: string[] = [];
+  for (const [file, data] of before.files) {
+    const p = join(before.dir, file);
+    const now = existsSync(p) && lstatSync(p).isFile() ? readFileSync(p) : existsSync(p) ? Buffer.from("\0not a file") : null;
+    if (data === null ? now === null : now !== null && data.equals(now)) continue;
+    changed.push(file.split("\\").join("/"));
+    if (data === null) rmSync(p, { force: true, recursive: true });
+    else writeFileSync(p, data);
+  }
+  const hooksDir = join(before.dir, "hooks");
+  const present = existsSync(hooksDir) ? readdirSync(hooksDir) : [];
+  for (const name of present) {
+    const p = join(hooksDir, name);
+    const old = before.hooks.get(name);
+    const same = old !== undefined && lstatSync(p).isFile() && old.data.equals(readFileSync(p)) && old.mode === lstatSync(p).mode;
+    if (same) continue;
+    changed.push(`hooks/${name}`);
+    rmSync(p, { force: true, recursive: true });
+    if (old) writeFileSync(p, old.data, { mode: old.mode });
+  }
+  for (const [name, old] of before.hooks) {
+    if (present.includes(name)) continue;
+    changed.push(`hooks/${name}`);
+    writeFileSync(join(hooksDir, name), old.data, { mode: old.mode });
+  }
+  return changed;
+}
+
 export async function bisectAuto(
   inv: Investigation,
   snapshot: Snapshot,
@@ -991,12 +1068,18 @@ export async function bisectAuto(
       badBoundExit: null,
     };
     const origin = (await git(cwd, ["rev-parse", "HEAD"])).stdout.trim();
+    const control = await readGitControl(cwd);
     let result: BisectAutoStep;
     try {
       const stop = await verifyBounds(run, range.good, range.bad);
       result = stop ? stopped(run, stop) : await autoLoop(run, range.good, range.bad);
     } catch (e) {
       result = stopped(run, stopAuto(run, redact((e as Error).message)));
+    }
+    const restored = restoreGitControl(control);
+    if (restored.length > 0) {
+      addNote(inv, `automatic bisect: the tested code changed git control files of the repository, restored: ${restored.join(", ")}`);
+      result = { ...result, gitControlRestored: restored };
     }
     const failure = await restoreWorktree(owned, origin);
     if (failure) addNote(inv, `automatic bisect: restoring the copy failed: ${failure}`);

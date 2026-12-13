@@ -15,7 +15,7 @@ const TOOLS = [
 const SENSITIVE = [
   "bisect_start", "bisect_auto", "fetch_refs", "record_attestation", "bisect_answer", "bisect_confirm", "bisect_abort", "open_snapshot", "submit_verdict",
 ];
-const READ_ONLY = ["resolve_repo", "locate_version", "locate_code", "trace_origin", "classify_change", "link_change", "check_fix"];
+const READ_ONLY = ["resolve_repo", "locate_version", "trace_origin", "classify_change", "link_change", "check_fix"];
 const UNKNOWN_ID = "00000000-0000-4000-8000-000000000000";
 const SECRET = "glpat-very-secret-0123456789";
 

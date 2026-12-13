@@ -118,7 +118,7 @@ export function createServer(deps: ServerDeps = {}): McpServer {
 
   tool(
     "docs_fetch",
-    "Documentation text for the exact version of a library or tool, ranked against a query: README plus Markdown docs from the GitHub repository at the git ref matching the version (default branch fallback is reported), and the registry README. Returns the best chunks with their source URL, ref and versionMatch.",
+    "Documentation text for the exact version of a library or tool, ranked against a query: README plus Markdown docs from the GitHub repository at the git ref matching the version (default branch fallback is reported), and the registry README. Returns the best chunks with their source URL, ref and versionMatch (latest_not_requested when the requested version does not exist), and queryMatched: false when nothing matched the query and only the start of the documentation is returned.",
     NETWORK,
     z.strictObject({
       ecosystem,

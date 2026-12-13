@@ -3,6 +3,7 @@ import { existsSync, statSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, extname, isAbsolute, join, relative, resolve } from "node:path";
+import { commandEnv } from "./bisect.js";
 import { git } from "./git.js";
 import { addEvidence, type Investigation, type Snapshot } from "./investigation.js";
 import { readConfig } from "./repo.js";
@@ -115,7 +116,7 @@ async function runRetrace(exe: string | null, mappingPath: string, trace: string
       execFile(
         exe,
         [mappingPath, traceFile],
-        { cwd: dir, timeout: RETRACE_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024, encoding: "utf8", windowsHide: true },
+        { cwd: dir, env: commandEnv(), timeout: RETRACE_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024, encoding: "utf8", windowsHide: true },
         (error, stdout) => {
           if (error) done({ ok: false, needsInput: "retrace failed: check the mapping and the retrace installation." });
           else done({ ok: true, text: stdout });

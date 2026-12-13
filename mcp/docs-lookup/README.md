@@ -1,6 +1,6 @@
 # docs-lookup
 
-An MCP server that gives an AI coding agent the **official documentation for the exact version of the libraries a project really uses**, so it never writes code from stale memory.
+An MCP server that gives an AI coding agent the **documentation published with the exact version of the libraries a project really uses** (the project's own README and Markdown docs on GitHub at the matching tag, and the registry README), so it never writes code from stale memory. Documentation websites are not fetched.
 
 It is a self-contained, open equivalent of hosted "library documentation" services: it runs locally over stdio, needs no account, no paid service and no other Proofbench package, and has no runtime dependency besides the MCP SDK and `zod`.
 
@@ -11,7 +11,7 @@ It is a self-contained, open equivalent of hosted "library documentation" servic
 | Finds whatever ranks well: often an old blog post or the docs of another major version | Detects the versions the project **actually pins** (lock files, version catalogs, wrapper), then reads the README and Markdown docs at the **git tag of that version** |
 | Pages are arbitrary and can say anything to the model | Only an exact allowlist of ten hosts is ever contacted; all text is marked `untrusted` |
 | Whole pages in the context | Heading-based chunks ranked against your question, capped at `maxChars` |
-| You do not know if it is the right version | Every chunk says which `ref` it came from and whether the match was `exact` or a `fallback_default_branch` |
+| You do not know if it is the right version | Every chunk says which `ref` it came from and whether the match was `exact`, a `fallback_default_branch`, or `latest_not_requested` when the requested version does not exist |
 
 ## Tools
 

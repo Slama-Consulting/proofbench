@@ -38851,6 +38851,7 @@ async function fetchDocs(http, input2) {
     ...input2.version ? { requestedVersion: input2.version } : {},
     query,
     versionMatch: "unknown",
+    queryMatched: true,
     maxChars,
     totalChars: 0,
     truncated: false,
@@ -38899,7 +38900,7 @@ async function fetchDocs(http, input2) {
       readmeSource = `https://crates.io/crates/${encodeURIComponent(input2.name)}/${encodeURIComponent(resolved.metadataVersion)}`;
     }
     if (readme && readmeSource) {
-      docs.push({ source: readmeSource, ref: resolved.metadataVersion, versionMatch: registryExact ? "exact" : "unknown", text: readme, adoc: false });
+      docs.push({ source: readmeSource, ref: resolved.metadataVersion, versionMatch: registryExact ? "exact" : "latest_not_requested", text: readme, adoc: false });
     }
     if (resolved.repository && splitGithub(resolved.repository)) {
       const g = await gatherFromRepo(http, resolved.repository, {
@@ -38911,7 +38912,7 @@ async function fetchDocs(http, input2) {
         extraReadmeDir: resolved.repoDirectory && /^[A-Za-z0-9._@+~ /-]+$/.test(resolved.repoDirectory) ? resolved.repoDirectory.replace(/^\.?\/+|\/+$/g, "") : void 0,
         query
       });
-      docs.push(...g.docs);
+      docs.push(...g.docs.map((d) => registryExact || d.versionMatch === "fallback_default_branch" ? d : { ...d, versionMatch: "latest_not_requested" }));
       result.notes.push(...g.notes);
     } else {
       result.notes.push(
@@ -38930,6 +38931,7 @@ async function fetchDocs(http, input2) {
   const ranked = rank(all, query);
   let picked = ranked.filter((r) => r.score > 0);
   if (!picked.length) {
+    result.queryMatched = false;
     result.notes.push("no chunk matched the query terms; returning the start of the documentation");
     picked = ranked.slice().sort((a, b) => a.chunk.order - b.chunk.order);
   }
@@ -39210,7 +39212,7 @@ function createServer(deps = {}) {
   );
   tool(
     "docs_fetch",
-    "Documentation text for the exact version of a library or tool, ranked against a query: README plus Markdown docs from the GitHub repository at the git ref matching the version (default branch fallback is reported), and the registry README. Returns the best chunks with their source URL, ref and versionMatch.",
+    "Documentation text for the exact version of a library or tool, ranked against a query: README plus Markdown docs from the GitHub repository at the git ref matching the version (default branch fallback is reported), and the registry README. Returns the best chunks with their source URL, ref and versionMatch (latest_not_requested when the requested version does not exist), and queryMatched: false when nothing matched the query and only the start of the documentation is returned.",
     NETWORK,
     external_exports.strictObject({
       ecosystem,

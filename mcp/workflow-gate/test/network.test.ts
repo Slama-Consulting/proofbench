@@ -3,6 +3,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { loadGate, saveGate } from "../src/gate.js";
 import { requestSecrets } from "../src/network.js";
 import { commit, env, FILES, start, write, type Env } from "./helpers/gate.js";
 import { cleanupRepos, makeRepo } from "./helpers/repo.js";
@@ -112,8 +113,8 @@ describe("gate_http", () => {
 
   it("caps at 200 requests per gate", async () => {
     const id = await open();
-    const file = join(e.gatesDir, `${id}.json`);
-    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), httpCount: 200 }));
+    // In the server's own process: a file edited from outside would be refused, sealed.
+    saveGate({ ...loadGate(id, e.gatesDir), httpCount: 200 }, e.gatesDir);
     const r = await http(id, `${base}/ok`);
     expect(r.isError).toBe(true);
     expect(r.text).toMatch(/200/);

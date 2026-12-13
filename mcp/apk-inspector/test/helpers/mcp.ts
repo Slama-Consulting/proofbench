@@ -16,9 +16,13 @@ export interface Connected {
   close(): Promise<void>;
 }
 
-/** The real server behind the SDK's in-memory transport: a real client, real exchanges. */
+/**
+ * The real server behind the SDK's in-memory transport: a real client, real exchanges. Without the developer's
+ * APK_INSPECTOR_JADX, so that the tool list does not depend on the machine that runs the tests.
+ */
 export async function connect(): Promise<Connected> {
-  const server = createServer();
+  const { APK_INSPECTOR_JADX: _ignored, ...env } = process.env;
+  const server = createServer(env);
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "test", version: "0.0.0" });
   await Promise.all([server.connect(serverSide), client.connect(clientSide)]);

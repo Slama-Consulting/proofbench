@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { parseTests } from "../src/counts.js";
-import { parseWarnings } from "../src/gate.js";
+import { loadGate, parseWarnings, saveGate } from "../src/gate.js";
 import { commit, COMMANDS, env, FILES, NODE, sh, start, write, type Env } from "./helpers/gate.js";
 import { cleanupRepos, makeRepo } from "./helpers/repo.js";
 
@@ -248,10 +248,10 @@ describe("C7: the commands in the score", () => {
     write(repo, "lint.txt", "a: Warning: x\n");
     commit(repo, "n");
     for (const step of ["tests_after", "lint_after", "build"]) await run(id, step);
-    const file = join(e.gatesDir, `${id}.json`);
-    const gate = JSON.parse(readFileSync(file, "utf8"));
-    gate.proofs.find((p: { step: string }) => p.step === "lint_after").command = ["other"];
-    writeFileSync(file, JSON.stringify(gate));
+    // In the server's own process: a file edited from outside would be refused, sealed.
+    const gate = loadGate(id, e.gatesDir);
+    gate.proofs.find((p: { step: string }) => p.step === "lint_after")!.command = ["other"];
+    saveGate(gate, e.gatesDir);
     expect((await statusOf(id, "lint_after")).reason).toMatch(/command/);
   });
 

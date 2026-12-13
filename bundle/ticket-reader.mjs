@@ -36968,7 +36968,7 @@ function providerStatuses(env, allowHttpLocalhost = false) {
 }
 
 // mcp/ticket-reader/src/jira-browser.ts
-import { existsSync, mkdirSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 var POLL_MS = 2e3;
@@ -36979,8 +36979,33 @@ var NO_WINDOW_MISS = "Jira: session missing or expired";
 function defaultProfileDir() {
   return join(homedir(), ".proofbench", "chrome-profile");
 }
+var COOKIE_FILES = [["Default", "Network", "Cookies"], ["Default", "Cookies"], ["Cookies"]];
 function profileHasSession(dir) {
-  return [["Default", "Network", "Cookies"], ["Default", "Cookies"], ["Cookies"]].some((parts) => existsSync(join(dir, ...parts)));
+  return COOKIE_FILES.some((parts) => existsSync(join(dir, ...parts)));
+}
+var LOGIN_MARKER = ".proofbench-login";
+var HOUR_MS = 36e5;
+var DEFAULT_MAX_AGE_HOURS = 24;
+var MAX_MAX_AGE_HOURS = 30 * 24;
+function sessionMaxAgeMs(env) {
+  const n = Number(env["JIRA_SESSION_MAX_HOURS"]);
+  return (Number.isFinite(n) && n > 0 ? Math.min(n, MAX_MAX_AGE_HOURS) : DEFAULT_MAX_AGE_HOURS) * HOUR_MS;
+}
+function loginTime(dir) {
+  for (const parts of [[LOGIN_MARKER], ...COOKIE_FILES]) {
+    const p = join(dir, ...parts);
+    if (existsSync(p)) return statSync(p).mtimeMs;
+  }
+  return null;
+}
+function prepareProfile(dir, maxAgeMs) {
+  mkdirSync(dir, { recursive: true, mode: 448 });
+  if (process.platform !== "win32") chmodSync(dir, 448);
+  const last = loginTime(dir);
+  if (last !== null && Date.now() - last > maxAgeMs) {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+    mkdirSync(dir, { recursive: true, mode: 448 });
+  }
 }
 async function loadPlaywright() {
   const name2 = "playwright";
@@ -37006,6 +37031,7 @@ function createBrowserProvider(options = {}) {
   const importPlaywright = options.importPlaywright ?? loadPlaywright;
   const sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   const now = options.now ?? Date.now;
+  const maxAgeMs = options.maxAgeMs ?? sessionMaxAgeMs(process.env);
   return async ({ baseUrl, loginTimeoutMs: loginTimeoutMs2, allowWindow }) => {
     let chromium;
     try {
@@ -37015,7 +37041,7 @@ function createBrowserProvider(options = {}) {
     }
     const probeUrl = `${baseUrl}/rest/api/2/myself`;
     try {
-      mkdirSync(profileDir, { recursive: true, mode: 448 });
+      prepareProfile(profileDir, maxAgeMs);
       if (profileHasSession(profileDir)) {
         const context2 = await chromium.launchPersistentContext(profileDir, { headless: true });
         try {
@@ -37035,6 +37061,7 @@ function createBrowserProvider(options = {}) {
         const deadline = now() + loginTimeoutMs2;
         for (; ; ) {
           if (await isAuthenticated(context, probeUrl)) {
+            writeFileSync(join(profileDir, LOGIN_MARKER), (/* @__PURE__ */ new Date()).toISOString(), { mode: 384 });
             return { ok: true, cookies: await context.cookies(baseUrl), windowOpened: true };
           }
           const left = deadline - now();

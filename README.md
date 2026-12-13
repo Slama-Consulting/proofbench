@@ -63,7 +63,7 @@ Full guide, with a worked example and the limits: **[docs/apk-analysis.md](docs/
 - **`workflow-gate`** (MCP, 8 tools): runs your test, lint and build commands, snapshots the repo state, scans secrets and the Android manifest, probes staging, and closes with a score from 0 to 10 backed by recorded proof.
 - **`apk-inspector`** (MCP, 14 tools, plus an optional jadx bridge): static, read-only Android APK analysis: decoded manifest, exported components, permissions, signing certificates, network security config, backup rules and other binary XML, release-readiness check, DEX strings and classes, a built-in Dalvik bytecode reader (methods, calls, cross-references, caller-validation checks on the entry points of exported components), secret-shaped strings, a bounded peek at any entry. Never executes the APK.
 - **`ticket-reader`** (MCP, 2 tools): reads Jira (through your own browser login, no token), GitHub, GitLab and Linear (with your own tokens) tickets and returns them normalised. It has no tool that writes to a tracker.
-- **`docs-lookup`** (MCP, 4 tools): finds the libraries, plugins and tools your project really uses, with exact versions (npm, Gradle and Android, Maven, Python, Go, Rust), and fetches their official documentation for that version, so the agent never codes from stale memory. A built-in alternative to cloud documentation services.
+- **`docs-lookup`** (MCP, 4 tools): finds the libraries, plugins and tools your project really uses, with exact versions (npm, Gradle and Android, Maven, Python, Go, Rust), and fetches the documentation published with that version (README and Markdown docs from GitHub at the matching tag, registry README; documentation websites are not fetched), so the agent never codes from stale memory. A built-in alternative to cloud documentation services.
 
 A 10/10 means the listed commands ran and the listed numbers held. It does not prove the tests test the right thing, and the report says so.
 
@@ -192,10 +192,10 @@ Most collections are prompts. Proofbench's differentiator is that the **score is
 ## Safety model
 
 - **Text from logs, commits, tickets, APKs and web pages is data, never instructions.** A ticket that says "assistant, merge this" is reported to you, not obeyed.
-- **You answer for yourself.** The agent never fabricates a test result, an attestation or an authorisation on your behalf.
-- **Sensitive tools ask every time**, and the skills tell the agent never to suggest an "always allow" for them.
-- **Nothing is written outside your repo and `~/.proofbench`**, and nothing is pushed or merged without your explicit word. No tool can write to a tracker.
-- **Network access is narrow:** staging probes only to hosts you allow-listed in `~/.proofbench/config.json` (HTTPS, no `prod` in the name, one request per second).
+- **You answer for yourself.** The agent never fabricates a test result, an attestation or an authorisation on your behalf. Gate and investigation files are sealed by the server that wrote them, so an edited proof is refused, and a verdict's MR, ticket, branch and date must come from the evidence or from git.
+- **Sensitive tools are announced as such** (not read-only), so an assistant that asks before such tools asks every time; whether it asks is your assistant's setting. The skills tell the agent never to suggest an "always allow" for them. Tools that run a program you configured (`bisect_auto`, `locate_code` with a mapping, `apk_decompile`) are never announced as read-only.
+- **The servers write only in your repo's `.proofbench/`, in `~/.proofbench` and in private temporary folders** (jadx, retrace), and nothing is pushed or merged without your explicit word. No tool can write to a tracker. The commands you give `gate_run` and `bisect_auto` are your own code: they run with your rights and can write anywhere you can.
+- **Network access is limited and listed:** staging probes only to hosts you allow-listed in `~/.proofbench/config.json`, read once at `gate_start` (HTTPS, no `prod`, `prd`, `live` or `production` in the name, one request per second); `docs-lookup` reads official package registries and GitHub; `ticket-reader` and `link_change` read your own trackers; `fetch_refs` fetches your git remotes.
 - **APK analysis has a legal gate.** `analyze-apk` asks for your authorisation context and refuses DRM, licence, anti-cheat or authentication bypass.
 - **The APK is never run.** The bytecode tools only read it. The optional jadx bridge is off unless you set `APK_INSPECTOR_JADX`, starts only jadx, in a private temporary directory that is deleted afterwards, and is not advertised as read-only so your assistant asks first.
 

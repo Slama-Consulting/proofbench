@@ -191,6 +191,8 @@ describe("complete investigation", () => {
     expect(refused.isError).toBe(true);
     expect(refused.data.errors).toEqual(expect.arrayContaining(["GOOD_STATE_REQUIRED", "TEST_REQUIRED"]));
 
+    // The fix line's ticket comes from the fix commit, read by link_change, not from the agent.
+    const fixLinks = await step("link_change", { ...inv, repoId, sha: release });
     const submitted = await step("submit_verdict", {
       ...inv, repoId,
       verdict: {
@@ -201,7 +203,7 @@ describe("complete investigation", () => {
           evidenceIds: [proof.id, ...links.data.evidenceIds],
         }],
         fixes: [
-          { target: "release/1", status: "FULLY_FIXED", ticket: "PROJ-77", evidenceIds: [fixedAttest.data.id, reading("release/1")] },
+          { target: "release/1", status: "FULLY_FIXED", ticket: "PROJ-77", evidenceIds: [fixedAttest.data.id, reading("release/1"), ...fixLinks.data.evidenceIds] },
           { target: "main", status: "NOT_FIXED_ON_READING", evidenceIds: [reading("main")] },
         ],
         proposedFix: {

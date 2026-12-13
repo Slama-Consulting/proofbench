@@ -1,5 +1,5 @@
-import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -80,6 +80,11 @@ export interface Investigation {
   coverage: { examined: string[]; notExamined: string[] };
   /** Repository, file and excerpt of the last fix search: the `target:` lines are only valid for them. */
   fixQuery?: string;
+  /**
+   * Set when this server reloaded the file without having written it (a restart, or another process): the
+   * first `evidenceCount` evidence items were on disk, unprotected, and could have been edited.
+   */
+  unsealed?: { at: string; evidenceCount: number };
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -114,12 +119,23 @@ export function createInvestigation(root: string = defaultRoot()): Investigation
   return inv;
 }
 
+/**
+ * The fingerprint of every investigation file this process wrote. The agent runs as the same user and can edit
+ * the file, but not this memory: a file that differs is refused. A file this process never wrote is reloaded,
+ * marked `unsealed`, then sealed: the report says which evidence was not protected.
+ */
+const sealed = new Map<string, string>();
+const fingerprint = (text: string) => createHash("sha256").update(text).digest("hex");
+
 export function saveInvestigation(inv: Investigation, root: string = defaultRoot()): void {
   const file = fileFor(inv.id, root);
-  mkdirSync(root, { recursive: true });
+  mkdirSync(root, { recursive: true, mode: 0o700 });
+  if (process.platform !== "win32") chmodSync(root, 0o700);
+  const text = JSON.stringify(inv, null, 2);
   const tmp = `${file}.${process.pid}.${randomUUID()}.tmp`;
-  writeFileSync(tmp, JSON.stringify(inv, null, 2), "utf8");
+  writeFileSync(tmp, text, { encoding: "utf8", mode: 0o600 });
   renameSync(tmp, file);
+  sealed.set(inv.id.toLowerCase(), fingerprint(text));
 }
 
 export function loadInvestigation(id: string, root: string = defaultRoot()): Investigation {
@@ -133,7 +149,16 @@ export function loadInvestigation(id: string, root: string = defaultRoot()): Inv
     }
     throw e;
   }
-  return JSON.parse(raw) as Investigation;
+  const seal = sealed.get(id.toLowerCase());
+  if (seal !== undefined && seal !== fingerprint(raw)) throw new Error(`Investigation file modified outside the server: refused (${id})`);
+  const inv = JSON.parse(raw) as Investigation;
+  if (typeof inv.id !== "string" || inv.id.toLowerCase() !== id.toLowerCase()) throw new Error(`Inconsistent investigation file: ${id}`);
+  if (seal === undefined) {
+    const before = Array.isArray(inv.evidence) ? inv.evidence.length : 0;
+    inv.unsealed = { at: new Date().toISOString(), evidenceCount: Math.max(before, inv.unsealed?.evidenceCount ?? 0) };
+    saveInvestigation(inv, root);
+  }
+  return inv;
 }
 
 export function addEvidence(inv: Investigation, e: Omit<Evidence, "id">): Evidence {

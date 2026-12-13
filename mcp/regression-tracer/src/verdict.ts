@@ -456,6 +456,20 @@ function isIncomplete(fix: ProposedFix): boolean {
   );
 }
 
+/**
+ * A merge request, a ticket or a branch named by the verdict must come from the evidence it cites (link_change,
+ * a reading, an attestation): the model does not get to write one that no tool returned.
+ */
+function metadataInEvidence(inv: Investigation, line: { mr?: string; ticket?: string; branch?: string; evidenceIds: string[] }): boolean {
+  const claimed = [line.mr, line.ticket, line.branch].filter((x): x is string => typeof x === "string" && x.trim() !== "");
+  if (claimed.length === 0) return true;
+  const texts = line.evidenceIds.map((id) => {
+    const e = inv.evidence.find((x) => x.id === id);
+    return e ? `${e.summary}\n${JSON.stringify(e.data ?? null)}` : "";
+  });
+  return claimed.every((value) => texts.some((t) => t.includes(value.trim())));
+}
+
 export function validateVerdict(
   inv: Investigation,
   v: Verdict,
@@ -486,6 +500,7 @@ export function validateVerdict(
 
   const targets = v.fixes.map((line) => line.target.trim());
   if (new Set(targets).size < targets.length) errors.push("DUPLICATE_TARGET");
+  if ([...v.candidates, ...v.fixes].some((line) => !metadataInEvidence(inv, line))) errors.push("METADATA_NOT_IN_EVIDENCE");
 
   errors.push(
     ...goodStateErrors(inv, v),

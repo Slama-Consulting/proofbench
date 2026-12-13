@@ -36657,6 +36657,7 @@ var StdioServerTransport = class {
 
 // mcp/regression-tracer/src/bisect.ts
 import { execFile as execFile2 } from "node:child_process";
+import { existsSync as existsSync3, lstatSync as lstatSync2, readdirSync, readFileSync as readFileSync2, rmSync, writeFileSync as writeFileSync2 } from "node:fs";
 import { join as join4, resolve as resolvePath } from "node:path";
 
 // mcp/regression-tracer/src/git.ts
@@ -36713,7 +36714,94 @@ function buildEnv() {
   env.LC_ALL = "C";
   return env;
 }
-function git(cwd, args, opts = {}) {
+var CHECKOUT_COMMANDS = /* @__PURE__ */ new Set([
+  "worktree",
+  "checkout",
+  "switch",
+  "reset",
+  "restore",
+  "bisect",
+  "clean",
+  "stash",
+  "read-tree",
+  "merge",
+  "cherry-pick",
+  "revert",
+  "rebase",
+  "pull",
+  "status",
+  "diff",
+  "diff-index",
+  "diff-files",
+  "add",
+  "commit",
+  "update-index",
+  "checkout-index",
+  "cat-file"
+]);
+var FILTER_NAME_RE = /^[A-Za-z0-9._-]+$/;
+var LFS_COMMAND_RE = /^git-lfs (smudge|clean|filter-process)( -- %f)?$/;
+async function noFilters(cwd) {
+  const r = await git(cwd, ["config", "-z", "--get-regexp", "^filter\\."]);
+  const keys = [];
+  for (const entry of r.stdout.split("\0").filter(Boolean)) {
+    const nl = entry.indexOf("\n");
+    const key = nl < 0 ? entry : entry.slice(0, nl);
+    const value = nl < 0 ? "" : entry.slice(nl + 1);
+    const parts = key.split(".");
+    const name = parts.slice(1, -1).join(".");
+    const field = parts.at(-1).toLowerCase();
+    if (!FILTER_NAME_RE.test(name)) throw new Error(`Git filter with a refused name: ${JSON.stringify(name)}`);
+    if (name === "lfs" && LFS_COMMAND_RE.test(value.trim())) continue;
+    if (field === "smudge" || field === "clean" || field === "process") keys.push([`filter.${name}.${field}`, ""]);
+    if (field === "required") keys.push([`filter.${name}.required`, "false"]);
+  }
+  const env = { GIT_CONFIG_COUNT: String(keys.length) };
+  keys.forEach(([key, value], i) => {
+    env[`GIT_CONFIG_KEY_${i}`] = key;
+    env[`GIT_CONFIG_VALUE_${i}`] = value;
+  });
+  return env;
+}
+var commonDirs = /* @__PURE__ */ new Map();
+var filterCache = /* @__PURE__ */ new Map();
+function configStamp(commonDir) {
+  const home = process.env.HOME ?? process.env.USERPROFILE ?? "";
+  const xdg = process.env.XDG_CONFIG_HOME ?? (home ? join(home, ".config") : "");
+  const files = [join(commonDir, "config"), join(commonDir, "config.worktree"), home && join(home, ".gitconfig"), xdg && join(xdg, "git", "config"), process.env.GIT_CONFIG_GLOBAL ?? ""];
+  return files.filter(Boolean).map((f) => {
+    try {
+      const st = statSync(f);
+      return `${f}:${st.size}:${st.mtimeMs}`;
+    } catch {
+      return `${f}:-`;
+    }
+  }).join("|");
+}
+async function cachedNoFilters(cwd) {
+  let common = commonDirs.get(cwd);
+  if (common === void 0) {
+    const r = await git(cwd, ["rev-parse", "--git-common-dir"]);
+    common = r.code === 0 ? resolve(cwd, r.stdout.trim()) : null;
+    if (common) commonDirs.set(cwd, common);
+  }
+  if (!common) return noFilters(cwd);
+  const stamp = configStamp(common);
+  const hit = filterCache.get(common);
+  if (hit && hit.stamp === stamp) return hit.env;
+  const env = await noFilters(cwd);
+  filterCache.set(common, { stamp, env });
+  return env;
+}
+async function git(cwd, args, opts = {}) {
+  let filters = {};
+  if (CHECKOUT_COMMANDS.has(args[0] ?? "")) {
+    try {
+      filters = await cachedNoFilters(cwd);
+    } catch (e) {
+      return { stdout: "", stderr: e.message, code: -1 };
+    }
+  }
   const exe = gitPath();
   if (!exe) {
     return Promise.resolve({ stdout: "", stderr: "git not found in PATH (or invalid GIT_PATH)", code: -1 });
@@ -36739,7 +36827,7 @@ function git(cwd, args, opts = {}) {
         cwd,
         maxBuffer: MAX_BUFFER,
         timeout: opts.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-        env: buildEnv(),
+        env: { ...buildEnv(), ...filters },
         encoding: "utf8",
         windowsHide: true
       },
@@ -36761,8 +36849,8 @@ function git(cwd, args, opts = {}) {
 }
 
 // mcp/regression-tracer/src/investigation.ts
-import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join as join2 } from "node:path";
 var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -36791,12 +36879,17 @@ function createInvestigation(root = defaultRoot()) {
   saveInvestigation(inv, root);
   return inv;
 }
+var sealed = /* @__PURE__ */ new Map();
+var fingerprint = (text) => createHash("sha256").update(text).digest("hex");
 function saveInvestigation(inv, root = defaultRoot()) {
   const file2 = fileFor(inv.id, root);
-  mkdirSync(root, { recursive: true });
+  mkdirSync(root, { recursive: true, mode: 448 });
+  if (process.platform !== "win32") chmodSync(root, 448);
+  const text = JSON.stringify(inv, null, 2);
   const tmp = `${file2}.${process.pid}.${randomUUID()}.tmp`;
-  writeFileSync(tmp, JSON.stringify(inv, null, 2), "utf8");
+  writeFileSync(tmp, text, { encoding: "utf8", mode: 384 });
   renameSync(tmp, file2);
+  sealed.set(inv.id.toLowerCase(), fingerprint(text));
 }
 function loadInvestigation(id2, root = defaultRoot()) {
   const file2 = fileFor(id2, root);
@@ -36809,7 +36902,16 @@ function loadInvestigation(id2, root = defaultRoot()) {
     }
     throw e;
   }
-  return JSON.parse(raw);
+  const seal = sealed.get(id2.toLowerCase());
+  if (seal !== void 0 && seal !== fingerprint(raw)) throw new Error(`Investigation file modified outside the server: refused (${id2})`);
+  const inv = JSON.parse(raw);
+  if (typeof inv.id !== "string" || inv.id.toLowerCase() !== id2.toLowerCase()) throw new Error(`Inconsistent investigation file: ${id2}`);
+  if (seal === void 0) {
+    const before = Array.isArray(inv.evidence) ? inv.evidence.length : 0;
+    inv.unsealed = { at: (/* @__PURE__ */ new Date()).toISOString(), evidenceCount: Math.max(before, inv.unsealed?.evidenceCount ?? 0) };
+    saveInvestigation(inv, root);
+  }
+  return inv;
 }
 function addEvidence(inv, e) {
   const evidence = { ...e, id: `E${inv.evidence.length + 1}` };
@@ -37393,6 +37495,16 @@ function fixLineErrors(inv, v, line) {
 function isIncomplete(fix) {
   return fix.files.length === 0 || fix.files.some((file2) => isBlank(file2)) || isBlank(fix.change) || isBlank(fix.explanation);
 }
+function metadataInEvidence(inv, line) {
+  const claimed = [line.mr, line.ticket, line.branch].filter((x) => typeof x === "string" && x.trim() !== "");
+  if (claimed.length === 0) return true;
+  const texts = line.evidenceIds.map((id2) => {
+    const e = inv.evidence.find((x) => x.id === id2);
+    return e ? `${e.summary}
+${JSON.stringify(e.data ?? null)}` : "";
+  });
+  return claimed.every((value) => texts.some((t) => t.includes(value.trim())));
+}
 function validateVerdict(inv, v) {
   const errors = [];
   if (declaresScore(v)) errors.push("SCORE_IS_COMPUTED");
@@ -37411,6 +37523,7 @@ function validateVerdict(inv, v) {
   }
   const targets = v.fixes.map((line) => line.target.trim());
   if (new Set(targets).size < targets.length) errors.push("DUPLICATE_TARGET");
+  if ([...v.candidates, ...v.fixes].some((line) => !metadataInEvidence(inv, line))) errors.push("METADATA_NOT_IN_EVIDENCE");
   errors.push(
     ...goodStateErrors(inv, v),
     ...originErrors(inv, v),
@@ -37482,6 +37595,12 @@ function scoreVerdict(inv, v) {
 }
 
 // mcp/regression-tracer/src/bisect.ts
+var MAX_AUTO_BUDGET_MS = 6 * 36e5;
+var SHELLS = /* @__PURE__ */ new Set(["sh", "bash", "dash", "zsh", "ksh", "mksh", "fish", "csh", "tcsh", "ash", "busybox", "cmd", "powershell", "pwsh"]);
+var commandName = (file2) => file2.split(/[\\/]/).at(-1).toLowerCase().replace(/[\s.]+$/, "").replace(/\.exe$/, "");
+function behindEnv(command) {
+  return command.slice(1).find((a) => !a.startsWith("-") && !/^[A-Za-z_][A-Za-z0-9_]*=/.test(a));
+}
 var noPersist = () => void 0;
 var IS_WIN2 = process.platform === "win32";
 var SHA_RE = /^[0-9a-f]{40}$/;
@@ -37956,6 +38075,12 @@ function checkAutoInput(command, budgetMs, expectedFailure) {
   if (typeof budgetMs !== "number" || !Number.isFinite(budgetMs) || budgetMs <= 0) {
     throw new Error(`Invalid budget: ${String(budgetMs)}`);
   }
+  if (budgetMs > MAX_AUTO_BUDGET_MS) throw new Error(`Budget above ${MAX_AUTO_BUDGET_MS / 36e5} hours refused: ${String(budgetMs)}`);
+  const head = commandName(command[0]);
+  const started = head === "env" ? behindEnv(command) : command[0];
+  if (started === void 0 || SHELLS.has(commandName(started))) {
+    throw new Error(`No shell at the head of an automatic bisect command: ${redact(JSON.stringify(command))}`);
+  }
   if (expectedFailure !== void 0 && (typeof expectedFailure !== "string" || expectedFailure === "")) {
     throw new Error(`Invalid expectedFailure: ${redact(JSON.stringify(expectedFailure) ?? "")}`);
   }
@@ -38130,6 +38255,50 @@ async function restoreWorktree(snapshot, origin) {
     return e.message;
   }
 }
+async function readGitControl(cwd) {
+  const common = await git(cwd, ["rev-parse", "--git-common-dir"]);
+  must(common, "git rev-parse --git-common-dir");
+  const dir = resolvePath(cwd, common.stdout.trim());
+  const read = (p) => existsSync3(p) && lstatSync2(p).isFile() ? readFileSync2(p) : null;
+  const files = new Map(["config", join4("info", "attributes")].map((f) => [f, read(join4(dir, f))]));
+  const hooks = /* @__PURE__ */ new Map();
+  const hooksDir = join4(dir, "hooks");
+  if (existsSync3(hooksDir)) {
+    for (const name of readdirSync(hooksDir)) {
+      const p = join4(hooksDir, name);
+      if (lstatSync2(p).isFile()) hooks.set(name, { data: readFileSync2(p), mode: lstatSync2(p).mode });
+    }
+  }
+  return { dir, files, hooks };
+}
+function restoreGitControl(before) {
+  const changed = [];
+  for (const [file2, data] of before.files) {
+    const p = join4(before.dir, file2);
+    const now = existsSync3(p) && lstatSync2(p).isFile() ? readFileSync2(p) : existsSync3(p) ? Buffer.from("\0not a file") : null;
+    if (data === null ? now === null : now !== null && data.equals(now)) continue;
+    changed.push(file2.split("\\").join("/"));
+    if (data === null) rmSync(p, { force: true, recursive: true });
+    else writeFileSync2(p, data);
+  }
+  const hooksDir = join4(before.dir, "hooks");
+  const present = existsSync3(hooksDir) ? readdirSync(hooksDir) : [];
+  for (const name of present) {
+    const p = join4(hooksDir, name);
+    const old = before.hooks.get(name);
+    const same = old !== void 0 && lstatSync2(p).isFile() && old.data.equals(readFileSync2(p)) && old.mode === lstatSync2(p).mode;
+    if (same) continue;
+    changed.push(`hooks/${name}`);
+    rmSync(p, { force: true, recursive: true });
+    if (old) writeFileSync2(p, old.data, { mode: old.mode });
+  }
+  for (const [name, old] of before.hooks) {
+    if (present.includes(name)) continue;
+    changed.push(`hooks/${name}`);
+    writeFileSync2(join4(hooksDir, name), old.data, { mode: old.mode });
+  }
+  return changed;
+}
 async function bisectAuto(inv, snapshot, good, bad, command, budgetMs, expectedFailure, worktreesDir = defaultWorktreesDir()) {
   const owned = ownedSnapshot(inv, snapshot, worktreesDir);
   const cwd = owned.path;
@@ -38155,12 +38324,18 @@ async function bisectAuto(inv, snapshot, good, bad, command, budgetMs, expectedF
       badBoundExit: null
     };
     const origin = (await git(cwd, ["rev-parse", "HEAD"])).stdout.trim();
+    const control = await readGitControl(cwd);
     let result;
     try {
       const stop = await verifyBounds(run, range.good, range.bad);
       result = stop ? stopped(run, stop) : await autoLoop(run, range.good, range.bad);
     } catch (e) {
       result = stopped(run, stopAuto(run, redact(e.message)));
+    }
+    const restored = restoreGitControl(control);
+    if (restored.length > 0) {
+      addNote(inv, `automatic bisect: the tested code changed git control files of the repository, restored: ${restored.join(", ")}`);
+      result = { ...result, gitControlRestored: restored };
     }
     const failure2 = await restoreWorktree(owned, origin);
     if (failure2) addNote(inv, `automatic bisect: restoring the copy failed: ${failure2}`);
@@ -38495,7 +38670,7 @@ var JiraBrowserClient = class {
 };
 
 // mcp/regression-tracer/src/jira-browser.ts
-import { existsSync as existsSync3, mkdirSync as mkdirSync3 } from "node:fs";
+import { chmodSync as chmodSync2, existsSync as existsSync4, mkdirSync as mkdirSync3, rmSync as rmSync2, statSync as statSync2, writeFileSync as writeFileSync3 } from "node:fs";
 import { homedir as homedir3 } from "node:os";
 import { join as join5 } from "node:path";
 var POLL_MS = 2e3;
@@ -38506,8 +38681,33 @@ var NO_WINDOW_MISS = "Jira: session missing or expired, links not verified";
 function defaultProfileDir() {
   return join5(homedir3(), ".proofbench", "chrome-profile");
 }
+var COOKIE_FILES = [["Default", "Network", "Cookies"], ["Default", "Cookies"], ["Cookies"]];
 function profileHasSession(dir) {
-  return [["Default", "Network", "Cookies"], ["Default", "Cookies"], ["Cookies"]].some((parts) => existsSync3(join5(dir, ...parts)));
+  return COOKIE_FILES.some((parts) => existsSync4(join5(dir, ...parts)));
+}
+var LOGIN_MARKER = ".proofbench-login";
+var HOUR_MS = 36e5;
+var DEFAULT_MAX_AGE_HOURS = 24;
+var MAX_MAX_AGE_HOURS = 30 * 24;
+function sessionMaxAgeMs(env) {
+  const n = Number(env["JIRA_SESSION_MAX_HOURS"]);
+  return (Number.isFinite(n) && n > 0 ? Math.min(n, MAX_MAX_AGE_HOURS) : DEFAULT_MAX_AGE_HOURS) * HOUR_MS;
+}
+function loginTime(dir) {
+  for (const parts of [[LOGIN_MARKER], ...COOKIE_FILES]) {
+    const p = join5(dir, ...parts);
+    if (existsSync4(p)) return statSync2(p).mtimeMs;
+  }
+  return null;
+}
+function prepareProfile(dir, maxAgeMs) {
+  mkdirSync3(dir, { recursive: true, mode: 448 });
+  if (process.platform !== "win32") chmodSync2(dir, 448);
+  const last = loginTime(dir);
+  if (last !== null && Date.now() - last > maxAgeMs) {
+    rmSync2(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+    mkdirSync3(dir, { recursive: true, mode: 448 });
+  }
 }
 async function loadPlaywright() {
   const name = "playwright";
@@ -38533,6 +38733,7 @@ function createBrowserProvider(options = {}) {
   const importPlaywright = options.importPlaywright ?? loadPlaywright;
   const sleep2 = options.sleep ?? ((ms) => new Promise((resolve6) => setTimeout(resolve6, ms)));
   const now = options.now ?? Date.now;
+  const maxAgeMs = options.maxAgeMs ?? sessionMaxAgeMs(process.env);
   return async ({ baseUrl, loginTimeoutMs: loginTimeoutMs2, allowWindow }) => {
     let chromium;
     try {
@@ -38542,7 +38743,7 @@ function createBrowserProvider(options = {}) {
     }
     const probeUrl = `${baseUrl}/rest/api/2/myself`;
     try {
-      mkdirSync3(profileDir, { recursive: true, mode: 448 });
+      prepareProfile(profileDir, maxAgeMs);
       if (profileHasSession(profileDir)) {
         const context2 = await chromium.launchPersistentContext(profileDir, { headless: true });
         try {
@@ -38562,6 +38763,7 @@ function createBrowserProvider(options = {}) {
         const deadline = now() + loginTimeoutMs2;
         for (; ; ) {
           if (await isAuthenticated(context, probeUrl)) {
+            writeFileSync3(join5(profileDir, LOGIN_MARKER), (/* @__PURE__ */ new Date()).toISOString(), { mode: 384 });
             return { ok: true, cookies: await context.cookies(baseUrl), windowOpened: true };
           }
           const left = deadline - now();
@@ -38585,7 +38787,7 @@ function createBrowserProvider(options = {}) {
 var browserSessionProvider = createBrowserProvider();
 
 // mcp/regression-tracer/src/repo.ts
-import { readFileSync as readFileSync2, realpathSync as realpathSync2 } from "node:fs";
+import { readFileSync as readFileSync3, realpathSync as realpathSync2 } from "node:fs";
 import { homedir as homedir4 } from "node:os";
 import { join as join6, resolve as resolve3 } from "node:path";
 var FORGES = ["gitlab", "github", "bitbucket", "azure", "unknown"];
@@ -38616,7 +38818,7 @@ function parseEntry(o) {
 function readConfig(repoPath2, configPath = defaultConfigPath()) {
   let raw;
   try {
-    raw = readFileSync2(configPath, "utf8");
+    raw = readFileSync3(configPath, "utf8");
   } catch (e) {
     if (e.code === "ENOENT") return {};
     throw new Error(`Unreadable user config (${configPath}): ${e.message}`);
@@ -38946,7 +39148,7 @@ async function gitlabClient(repoPath2, env, fetchFn, deps, misses) {
 }
 
 // mcp/regression-tracer/src/origin.ts
-import { existsSync as existsSync4, lstatSync as lstatSync2, readFileSync as readFileSync3 } from "node:fs";
+import { existsSync as existsSync5, lstatSync as lstatSync3, readFileSync as readFileSync4 } from "node:fs";
 import { join as join7 } from "node:path";
 var SHA_RE2 = /^[0-9a-f]{40}$/;
 var IGNORE_REVS = ".git-blame-ignore-revs";
@@ -39005,9 +39207,9 @@ function addNote2(inv, note) {
 function readIgnoredRevs(cwd) {
   const p = join7(cwd, IGNORE_REVS);
   try {
-    if (!existsSync4(p) || lstatSync2(p).isSymbolicLink() || !lstatSync2(p).isFile()) return null;
+    if (!existsSync5(p) || lstatSync3(p).isSymbolicLink() || !lstatSync3(p).isFile()) return null;
     const shas = /* @__PURE__ */ new Set();
-    for (const raw of readFileSync3(p, "utf8").split(/\r?\n/)) {
+    for (const raw of readFileSync4(p, "utf8").split(/\r?\n/)) {
       const m = /^\s*([0-9a-fA-F]{40})\b/.exec(raw);
       if (m) shas.add(m[1].toLowerCase());
     }
@@ -39848,7 +40050,7 @@ async function checkFix(inv, repoId, input2, deps = {}) {
 
 // mcp/regression-tracer/src/locate.ts
 import { execFile as execFile4 } from "node:child_process";
-import { existsSync as existsSync5, statSync as statSync2 } from "node:fs";
+import { existsSync as existsSync6, statSync as statSync3 } from "node:fs";
 import { mkdtemp, rm as rm2, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter as delimiter2, extname, isAbsolute as isAbsolute3, join as join8, relative as relative2, resolve as resolve4 } from "node:path";
@@ -39875,7 +40077,7 @@ function isResolvable(f) {
 }
 function isFile2(p) {
   try {
-    return statSync2(p).isFile();
+    return statSync3(p).isFile();
   } catch {
     return false;
   }
@@ -39894,7 +40096,7 @@ function findOnPath2(forbidden) {
     if (resolve4(dir).toLowerCase() === resolve4(process.cwd()).toLowerCase()) continue;
     for (const n of names) {
       const c = join8(dir, n);
-      if (existsSync5(c) && isFile2(c)) return c;
+      if (existsSync6(c) && isFile2(c)) return c;
     }
   }
   return null;
@@ -39924,7 +40126,7 @@ async function runRetrace(exe, mappingPath, trace) {
       execFile4(
         exe,
         [mappingPath, traceFile],
-        { cwd: dir, timeout: RETRACE_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024, encoding: "utf8", windowsHide: true },
+        { cwd: dir, env: commandEnv(), timeout: RETRACE_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024, encoding: "utf8", windowsHide: true },
         (error62, stdout) => {
           if (error62) done({ ok: false, needsInput: "retrace failed: check the mapping and the retrace installation." });
           else done({ ok: true, text: stdout });
@@ -40083,7 +40285,7 @@ async function locateCode(inv, snapshot, input2, configPath) {
 
 // mcp/regression-tracer/src/report.ts
 import { randomUUID as randomUUID2 } from "node:crypto";
-import { appendFileSync, lstatSync as lstatSync3, mkdirSync as mkdirSync4, readdirSync, readFileSync as readFileSync4, realpathSync as realpathSync3, renameSync as renameSync2, rmSync, writeFileSync as writeFileSync2 } from "node:fs";
+import { appendFileSync, lstatSync as lstatSync4, mkdirSync as mkdirSync4, readdirSync as readdirSync2, readFileSync as readFileSync5, realpathSync as realpathSync3, renameSync as renameSync2, rmSync as rmSync3, writeFileSync as writeFileSync4 } from "node:fs";
 import { basename as basename3, dirname as dirname3, join as join9, relative as relative3, resolve as resolve5 } from "node:path";
 var FEEDBACK_OUTCOMES = ["useful", "dead_end", "fixed"];
 var EXCLUDE_ENTRY = ".proofbench/";
@@ -40094,6 +40296,8 @@ var CODE_FIXED_CAVEAT = "code literally absent, not tested";
 var LATER_COMMITS_CAVEAT = "later commits of the target not tested";
 var SHALLOW_NOTE = "shallow clone, history truncated: dig deeper before concluding";
 var ERROR_NOTES = {
+  METADATA_NOT_IN_EVIDENCE: "an MR, a ticket or a branch that none of the evidence cited by its line contains: cite the link_change result, or leave it out",
+  DATE_NOT_COMMIT_DATE: "the date is neither the author nor the committer date of the commit (YYYY-MM-DD): leave it out or copy it from git",
   TEST_REQUIRED: PAIR_SCENARIO_NOTE,
   GOOD_STATE_NOT_ANCESTOR: "the good state contains the culprit, or has no common history with it",
   TEST_WITHOUT_CULPRIT: "the tested commit does not contain the culprit: what never had it fixed nothing",
@@ -40306,12 +40510,24 @@ async function resolveVerdictShas(inv, repo, v) {
   }
   return resolved2;
 }
+async function dateErrors(repo, v, resolved2) {
+  for (const c of v.candidates) {
+    if (c.date === void 0 || c.date.trim() === "") continue;
+    const sha = resolved2.get(c.sha);
+    if (!sha) continue;
+    const r = await git(repo, ["show", "-s", "--no-show-signature", "--format=%as%n%cs", sha]);
+    const dates = r.code === 0 ? r.stdout.split("\n").map((d) => d.trim()).filter(Boolean) : [];
+    if (!dates.includes(c.date.trim().slice(0, 10))) return ["DATE_NOT_COMMIT_DATE"];
+  }
+  return [];
+}
 async function gitVerdictErrors(inv, repo, v) {
   const resolved2 = await resolveVerdictShas(inv, repo, v);
   const errors = [
     ...[...resolved2.values()].includes(null) ? ["SHA_UNKNOWN"] : [],
     ...await regressionErrors(inv, repo, v, resolved2),
-    ...await targetErrors(inv, repo, v, resolved2)
+    ...await targetErrors(inv, repo, v, resolved2),
+    ...await dateErrors(repo, v, resolved2)
   ];
   return explainErrors(repo, [...new Set(errors)]);
 }
@@ -40486,6 +40702,12 @@ async function buildFixes(inv, repo, v) {
   }
   return fixes;
 }
+function unsealedFlags(inv) {
+  const n = inv.unsealed?.evidenceCount ?? 0;
+  if (n === 0) return [];
+  const range = n === 1 ? "E1" : `E1\u2013E${n}`;
+  return [`${range} were reloaded from disk on ${inv.unsealed.at} without the server's seal (a restart or another process): they could have been edited before that reload`];
+}
 function buildReport(inv, repoId, v, date5, relied, fixes, feedback) {
   return scrubDeep({
     investigationId: inv.id,
@@ -40497,7 +40719,7 @@ function buildReport(inv, repoId, v, date5, relied, fixes, feedback) {
     goodState: buildGoodState(inv, v),
     attestations: buildAttestations(inv, v, relied),
     intermittency: buildIntermittency(inv),
-    flags: buildFlags(inv, v),
+    flags: [...unsealedFlags(inv), ...buildFlags(inv, v)],
     scores: scoreVerdict(inv, v),
     fixes,
     ...v.proposedFix ? { proposedFix: v.proposedFix } : { noProposedFixReason: v.noProposedFixReason },
@@ -40624,7 +40846,7 @@ function isSafeReportsDir(repo) {
   let current = repo;
   for (const part of [".proofbench", "reports"]) {
     current = join9(current, part);
-    const st = lstatSync3(current, { throwIfNoEntry: false });
+    const st = lstatSync4(current, { throwIfNoEntry: false });
     if (!st) return true;
     if (st.isSymbolicLink() || !st.isDirectory()) return false;
   }
@@ -40636,7 +40858,7 @@ async function excludeProofbench(repo) {
   const file2 = resolve5(repo, r.stdout.trim());
   let text = "";
   try {
-    text = readFileSync4(file2, "utf8");
+    text = readFileSync5(file2, "utf8");
   } catch (e) {
     if (e.code !== "ENOENT") throw e;
   }
@@ -40647,7 +40869,7 @@ async function excludeProofbench(repo) {
 }
 function writeAtomic(file2, text) {
   const tmp = `${file2}.${randomUUID2()}.tmp`;
-  writeFileSync2(tmp, text, { encoding: "utf8", flag: "wx" });
+  writeFileSync4(tmp, text, { encoding: "utf8", flag: "wx" });
   renameSync2(tmp, file2);
 }
 function reportsDir(repo) {
@@ -40658,8 +40880,8 @@ function isReportOf(name, id2) {
   return REPORT_DATE_RE.test(name) && rest.startsWith(id2) && REPORT_TAIL_RE.test(rest.slice(id2.length));
 }
 function reportFilesOf(dir, id2) {
-  if (!lstatSync3(dir, { throwIfNoEntry: false })) return [];
-  return readdirSync(dir).filter((name) => isReportOf(name, id2));
+  if (!lstatSync4(dir, { throwIfNoEntry: false })) return [];
+  return readdirSync2(dir).filter((name) => isReportOf(name, id2));
 }
 function isFeedback(value) {
   const f = value;
@@ -40667,7 +40889,7 @@ function isFeedback(value) {
 }
 function readFeedback(file2) {
   try {
-    const report = JSON.parse(readFileSync4(file2, "utf8"));
+    const report = JSON.parse(readFileSync5(file2, "utf8"));
     return Array.isArray(report?.feedback) && report.feedback.every(isFeedback) ? report.feedback : null;
   } catch {
     return null;
@@ -40678,7 +40900,7 @@ function priorFeedback(dir, names) {
   const unreadable = [];
   for (const name of names.filter((n) => n.endsWith(".json")).sort()) {
     const file2 = join9(dir, name);
-    if (!lstatSync3(file2).isFile()) continue;
+    if (!lstatSync4(file2).isFile()) continue;
     const read = readFeedback(file2);
     if (read) feedback.push(...read);
     else unreadable.push(name);
@@ -40745,7 +40967,7 @@ async function submitVerdict(inv, repoId, v, opts = {}) {
   const current = [basename3(paths.markdownPath), basename3(paths.jsonPath)];
   for (const name of replaced.filter((n) => !current.includes(n))) {
     try {
-      rmSync(join9(dir, name), { force: true });
+      rmSync3(join9(dir, name), { force: true });
     } catch (e) {
       warnings.push(`Old report not deleted: ${messageOf(e)}`);
     }
@@ -40766,10 +40988,10 @@ function locateReport(inv, reportPath) {
   const file2 = resolve5(reportPath);
   const name = basename3(file2);
   if (!name.endsWith(".md") || !isReportOf(name, inv.id)) return null;
-  if (!lstatSync3(file2, { throwIfNoEntry: false })?.isFile()) return null;
+  if (!lstatSync4(file2, { throwIfNoEntry: false })?.isFile()) return null;
   for (const repo of inv.repos) {
     const dir = reportsDir(repo.path);
-    if (!isSafeReportsDir(repo.path) || !lstatSync3(dir, { throwIfNoEntry: false })) continue;
+    if (!isSafeReportsDir(repo.path) || !lstatSync4(dir, { throwIfNoEntry: false })) continue;
     if (relative3(realpathSync3(dir), realpathSync3(file2)) === name) return file2;
   }
   return null;
@@ -40780,15 +41002,15 @@ async function recordFeedback(inv, reportPath, outcome, note) {
   if (!file2) throw new Error(`Report refused (outside .proofbench/reports of the investigation): ${JSON.stringify(scrub(String(reportPath)))}`);
   const feedback = scrubDeep({ date: today(), outcome, ...note === void 0 ? {} : { note } });
   const jsonPath = file2.replace(/\.md$/, ".json");
-  const json2 = lstatSync3(jsonPath, { throwIfNoEntry: false });
+  const json2 = lstatSync4(jsonPath, { throwIfNoEntry: false });
   if (json2 && !json2.isFile()) throw new Error(`Report refused (linked or invalid JSON): ${JSON.stringify(scrub(jsonPath))}`);
   if (json2) {
-    const report = JSON.parse(readFileSync4(jsonPath, "utf8"));
+    const report = JSON.parse(readFileSync5(jsonPath, "utf8"));
     report.feedback = [...report.feedback, feedback];
     writeAtomic(jsonPath, `${JSON.stringify(report, null, 2)}
 `);
   }
-  const lines = readFileSync4(file2, "utf8").split(/\r?\n/);
+  const lines = readFileSync5(file2, "utf8").split(/\r?\n/);
   const heading = lines.includes(FEEDBACK_HEADING) ? "" : `
 ${FEEDBACK_HEADING}
 
@@ -41071,8 +41293,8 @@ function createServer(deps = {}) {
   );
   investigationTool(
     "locate_code",
-    "Finds the code from a trace (trace, with mappingPath if it is obfuscated) or from the log text (logText). Read needsInput.",
-    READS,
+    "Finds the code from a trace (trace, with mappingPath if it is obfuscated) or from the log text (logText). Read needsInput. With mappingPath, runs the retrace program of ~/.proofbench/config.json or PATH, without the server's tokens.",
+    ADDS,
     external_exports.strictObject({
       ...inSnapshot,
       trace: external_exports.string().optional(),
@@ -41132,14 +41354,14 @@ function createServer(deps = {}) {
   );
   citingTool(
     "bisect_auto",
-    "Automatic bisect: runs the command on each commit, without a shell, within the limit of budgetMs. Runs code from the repository.",
+    "Automatic bisect: runs the command on each commit, without a shell, within the limit of budgetMs (at most 6 hours). Runs code from the repository. A shell at the head of the command is refused, and the repository's git config, hooks and info/attributes are put back if the tested code changed them.",
     { ...ERASES, openWorldHint: true },
     external_exports.strictObject({
       ...inSnapshot,
       good: id,
       bad: id,
       command: external_exports.array(external_exports.string()).min(1),
-      budgetMs: external_exports.number().positive(),
+      budgetMs: external_exports.number().positive().max(MAX_AUTO_BUDGET_MS),
       expectedFailure: external_exports.string().optional()
     }),
     (inv, { snapshotPath, good, bad, command, budgetMs, expectedFailure }) => bisectAuto(inv, copyOf(inv, snapshotPath), good, bad, command, budgetMs, expectedFailure, worktreesDir)

@@ -10,7 +10,8 @@ const MAX_DOC_FILES = 8;
 const DOC_DIRS = ["docs", "doc", "documentation"];
 const DOC_EXT = /\.(md|mdx|markdown|adoc)$/i;
 
-export type VersionMatch = "exact" | "fallback_default_branch" | "unknown";
+/** `latest_not_requested`: the requested version does not exist, the latest one was served instead. */
+export type VersionMatch = "exact" | "fallback_default_branch" | "latest_not_requested" | "unknown";
 
 export interface FetchInput {
   ecosystem: ResolveEcosystem;
@@ -43,6 +44,8 @@ export interface FetchResult {
   omittedChunks: number;
   sources: { source: string; ref?: string; versionMatch: VersionMatch }[];
   chunks: DocChunk[];
+  /** False when no chunk matched the query: the chunks are then only the start of the documentation. */
+  queryMatched: boolean;
   notes: string[];
 }
 
@@ -307,6 +310,7 @@ export async function fetchDocs(http: Http, input: FetchInput): Promise<FetchRes
     ...(input.version ? { requestedVersion: input.version } : {}),
     query,
     versionMatch: "unknown",
+    queryMatched: true,
     maxChars,
     totalChars: 0,
     truncated: false,
@@ -360,7 +364,7 @@ export async function fetchDocs(http: Http, input: FetchInput): Promise<FetchRes
       readmeSource = `https://crates.io/crates/${encodeURIComponent(input.name)}/${encodeURIComponent(resolved.metadataVersion)}`;
     }
     if (readme && readmeSource) {
-      docs.push({ source: readmeSource, ref: resolved.metadataVersion, versionMatch: registryExact ? "exact" : "unknown", text: readme, adoc: false });
+      docs.push({ source: readmeSource, ref: resolved.metadataVersion, versionMatch: registryExact ? "exact" : "latest_not_requested", text: readme, adoc: false });
     }
 
     if (resolved.repository && v.splitGithub(resolved.repository)) {
@@ -373,7 +377,8 @@ export async function fetchDocs(http: Http, input: FetchInput): Promise<FetchRes
         extraReadmeDir: resolved.repoDirectory && /^[A-Za-z0-9._@+~ /-]+$/.test(resolved.repoDirectory) ? resolved.repoDirectory.replace(/^\.?\/+|\/+$/g, "") : undefined,
         query,
       });
-      docs.push(...g.docs);
+      // The git ref may match the version served exactly: that is still not the version that was asked for.
+      docs.push(...g.docs.map((d) => (registryExact || d.versionMatch === "fallback_default_branch" ? d : { ...d, versionMatch: "latest_not_requested" as const })));
       result.notes.push(...g.notes);
     } else {
       result.notes.push(
@@ -397,6 +402,7 @@ export async function fetchDocs(http: Http, input: FetchInput): Promise<FetchRes
   const ranked = rank(all, query);
   let picked = ranked.filter((r) => r.score > 0);
   if (!picked.length) {
+    result.queryMatched = false;
     result.notes.push("no chunk matched the query terms; returning the start of the documentation");
     picked = ranked.slice().sort((a, b) => a.chunk.order - b.chunk.order);
   }

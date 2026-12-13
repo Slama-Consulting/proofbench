@@ -5,7 +5,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { loadGate, noteStep, runStep, saveGate, startGate, statusOf, type Gate } from "./gate.js";
-import { createLimiter, httpProbe } from "./network.js";
+import { createLimiter, httpProbe, stagingHosts } from "./network.js";
 import { closeGate } from "./report.js";
 import { revertFails } from "./revert.js";
 import { scanManifest, scanSecrets } from "./scan.js";
@@ -70,7 +70,7 @@ export function createServer(deps: ServerDeps = {}): McpServer {
 
   tool(
     "gate_start",
-    "Opens a gate: workflow, repo, commands as arrays. Only these commands will run. authorizedBy (written text) is required for any network test.",
+    "Opens a gate: workflow, repo, commands as arrays. Only these commands will run. authorizedBy (written text) is required for any network test; the staging hosts of ~/.proofbench/config.json are then read once, listed in the result and frozen for the gate.",
     SENSITIVE,
     z.strictObject({
       workflow: z.enum(["security-audit", "clean-up", "build-feature", "fix-bug"]),
@@ -87,7 +87,14 @@ export function createServer(deps: ServerDeps = {}): McpServer {
       authorizedBy: z.string().optional(),
     }),
     ({ commands, ...rest }) =>
-      startGate({ ...rest, commands: Object.fromEntries(Object.entries(commands).filter(([, c]) => c !== undefined)) }, gatesDir),
+      startGate(
+        {
+          ...rest,
+          readStagingHosts: (repo) => stagingHosts(repo, configPath),
+          commands: Object.fromEntries(Object.entries(commands).filter(([, c]) => c !== undefined)),
+        },
+        gatesDir,
+      ),
   );
 
   tool(
@@ -130,7 +137,7 @@ export function createServer(deps: ServerDeps = {}): McpServer {
 
   tool(
     "gate_http",
-    "One GET or POST request to a host listed in the repo's stagingHosts, never production, without following redirects, one per second, 200 per gate.",
+    "One GET or POST request to a staging host frozen at gate_start, never production, without following redirects, one per second, 200 per gate.",
     SENSITIVE,
     z.strictObject({
       gateId,

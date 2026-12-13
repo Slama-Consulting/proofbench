@@ -36,6 +36,8 @@ interface Fixture {
   shas: string[];
   opts: { root: string; worktreesDir: string };
   ev: (kind: Evidence["kind"], outcome?: Outcome, sha?: string, over?: Partial<Evidence>) => string;
+  /** Author date of C, the culprit of `proven`, as git gives it. */
+  date: string;
 }
 
 /** Real repository: A, B, C, D on main, and S on a branch starting from A. */
@@ -74,7 +76,8 @@ async function fixture(): Promise<Fixture> {
       ...over,
     }).id;
   const root = tmp();
-  return { inv, path, shas, ev, opts: { root: join(root, "inv"), worktreesDir: join(root, "wt") } };
+  const date = (await run("git", ["show", "-s", "--format=%as", shas[2]!], { cwd: path })).stdout.trim();
+  return { inv, path, shas, ev, date, opts: { root: join(root, "inv"), worktreesDir: join(root, "wt") } };
 }
 
 function verdict(over: Partial<Verdict> = {}): Verdict {
@@ -90,17 +93,26 @@ function verdict(over: Partial<Verdict> = {}): Verdict {
   };
 }
 
-/** `PROVEN_REGRESSION` by bisect on C, good state B. */
+/** `PROVEN_REGRESSION` by bisect on C, good state B; MR, ticket and branch from a link_change result. */
 function proven(f: Fixture, over: Partial<Verdict> = {}): Verdict {
   const culprit = f.ev("execution", "culprit", f.shas[2]);
   const good = f.ev("execution", "good", f.shas[1]);
+  const link = f.ev("claim", undefined, undefined, {
+    source: "link_change",
+    summary: "merge request !42 from feature/nul, ticket PROJ-7",
+    data: { mr: "!42", branch: "feature/nul", tickets: ["PROJ-7"] },
+    untrusted: true,
+  });
   return verdict({
     origin: "PROVEN_REGRESSION",
     goodStateEvidenceId: good,
-    candidates: [{ sha: f.shas[2]!, mr: "!42", ticket: "PROJ-7", branch: "feature/nul", date: "2026-10-01", evidenceIds: [culprit] }],
+    candidates: [{ sha: f.shas[2]!, mr: "!42", ticket: "PROJ-7", branch: "feature/nul", date: f.date, evidenceIds: [culprit, link] }],
     ...over,
   });
 }
+
+/** The link_change evidence that `proven` cites for its MR, ticket and branch: kept when a test swaps the proof. */
+const keptLink = (v: Verdict) => v.candidates[0]!.evidenceIds.at(-1)!;
 
 /** Target reading as `check_fix` records it. */
 function reading(f: Fixture, target: string, present: boolean | undefined, repoId = "app", file = "a.txt", extra: object = {}): string {
@@ -211,7 +223,7 @@ describe("refusals", () => {
     const v = proven(f);
     const missing = "f".repeat(40);
     v.candidates[0]!.sha = missing;
-    v.candidates[0]!.evidenceIds = [f.ev("execution", "culprit", missing)];
+    v.candidates[0]!.evidenceIds = [keptLink(v), f.ev("execution", "culprit", missing)];
     expect(await errorsOf(f, v)).toEqual(["SHA_UNKNOWN"]);
     expect(existsSync(join(f.path, ".proofbench"))).toBe(false);
   });
@@ -244,7 +256,7 @@ describe("refusals", () => {
     const f = await fixture();
     const v = proven(f);
     v.candidates[0]!.sha = "HEAD";
-    v.candidates[0]!.evidenceIds = [f.ev("execution", "culprit", "HEAD")];
+    v.candidates[0]!.evidenceIds = [keptLink(v), f.ev("execution", "culprit", "HEAD")];
     expect(await errorsOf(f, v)).toContain("TEST_REQUIRED");
 
     const g = await fixture();
@@ -362,7 +374,7 @@ describe("refusals", () => {
   it("refuses_bisect_proof_from_another_repo", async () => {
     const f = await fixture();
     const v = proven(f);
-    v.candidates[0]!.evidenceIds = [f.ev("execution", "culprit", f.shas[2], { data: { repoId: "other" } })];
+    v.candidates[0]!.evidenceIds = [keptLink(v), f.ev("execution", "culprit", f.shas[2], { data: { repoId: "other" } })];
     expect(await errorsOf(f, v)).toEqual(["BISECT_OTHER_REPO"]);
   });
 
@@ -1249,7 +1261,7 @@ describe("content", () => {
     const header = headerOf((await submitOk(f, v)).md);
     expect(header).toContain("PROVEN_REGRESSION");
     expect(header).toContain("Proven commit");
-    for (const text of [f.shas[2]!, "!42", "PROJ-7", "feature/nul", "2026-10-01"]) expect(header).toContain(text);
+    for (const text of [f.shas[2]!, "!42", "PROJ-7", "feature/nul", f.date]) expect(header).toContain(text);
   });
 
   it("header_shows_both_scores_with_breakdown", async () => {
@@ -1301,12 +1313,13 @@ describe("content", () => {
   it("probable_header_lists_candidates", async () => {
     const f = await fixture();
     const reading = f.ev("code_reading");
+    const links = f.ev("claim", undefined, undefined, { source: "link_change", summary: "merge request !1, ticket PROJ-2", untrusted: true });
     const v = verdict({
       origin: "PROBABLE_REGRESSION",
       goodStateEvidenceId: f.ev("execution", "good", f.shas[0]),
       candidates: [
-        { sha: f.shas[1]!, mr: "!1", evidenceIds: [reading] },
-        { sha: f.shas[2]!, ticket: "PROJ-2", evidenceIds: [reading] },
+        { sha: f.shas[1]!, mr: "!1", evidenceIds: [reading, links] },
+        { sha: f.shas[2]!, ticket: "PROJ-2", evidenceIds: [reading, links] },
       ],
     });
     const header = headerOf((await submitOk(f, v)).md);
@@ -1330,7 +1343,7 @@ describe("content", () => {
     const f = await fixture();
     const v = proven(f);
     v.goodStateEvidenceId = f.ev("claim", undefined, undefined, { data: { statement: "I think it worked" } });
-    v.candidates[0]!.evidenceIds = [f.ev("execution", "culprit", f.shas[2])];
+    v.candidates[0]!.evidenceIds = [keptLink(v), f.ev("execution", "culprit", f.shas[2])];
     const header = headerOf((await submitOk(f, v)).md);
     expect(header).toContain("unverified assertion");
     expect(header).toContain("I think it worked");
@@ -1346,7 +1359,7 @@ describe("content", () => {
   it("attestation_statement_shown_in_header", async () => {
     const f = await fixture();
     const v = proven(f);
-    v.candidates[0]!.evidenceIds = [
+    v.candidates[0]!.evidenceIds = [keptLink(v), 
       f.ev("attestation", "culprit", f.shas[2], { summary: "bisect", data: { statement: "tested on my Pixel" } }),
     ];
     v.goodStateEvidenceId = f.ev("attestation", "good", f.shas[1], { data: { statement: "it worked in 3.2" } });
@@ -1360,7 +1373,7 @@ describe("content", () => {
   it("an_attestation_without_statement_shows_its_summary", async () => {
     const f = await fixture();
     const v = proven(f);
-    v.candidates[0]!.evidenceIds = [f.ev("attestation", "culprit", f.shas[2], { summary: "Bisect finished: first bad commit" })];
+    v.candidates[0]!.evidenceIds = [keptLink(v), f.ev("attestation", "culprit", f.shas[2], { summary: "Bisect finished: first bad commit" })];
     expect(headerOf((await submitOk(f, v)).md)).toContain("Bisect finished: first bad commit");
   });
 
@@ -1370,7 +1383,7 @@ describe("content", () => {
     f.inv.coverage.examined.push("target:release/3.3");
     const v = proven(f, {
       fixes: [
-        fixLine({ target: "main", status: "FIX_PRESENT_UNTESTED", mr: "!9", evidenceIds: [reading(f, "main", false, "app", "a.txt", withCulprit(f))] }),
+        fixLine({ target: "main", status: "FIX_PRESENT_UNTESTED", mr: "!9", evidenceIds: [reading(f, "main", false, "app", "a.txt", withCulprit(f)), f.ev("claim", undefined, undefined, { source: "link_change", summary: "merge request !9", untrusted: true })] }),
         fixLine({ target: "v3.2", status: "NOT_FIXED_ON_READING", evidenceIds: [reading(f, "v3.2", true)] }),
         fixLine({ target: "release/3.3", status: "NO_FIX_FOUND" }),
       ],
@@ -1431,7 +1444,7 @@ describe("content", () => {
   it("bisect_with_another_good_bound_is_flagged", async () => {
     const f = await fixture();
     const v = proven(f);
-    v.candidates[0]!.evidenceIds = [f.ev("execution", "culprit", f.shas[2], { data: { goodBound: f.shas[0], parentsTested: true } })];
+    v.candidates[0]!.evidenceIds = [keptLink(v), f.ev("execution", "culprit", f.shas[2], { data: { goodBound: f.shas[0], parentsTested: true } })];
     const { md, json } = await submitOk(f, v);
     expect(headerOf(md)).toContain("Bisect good bound not verified");
     expect(headerOf(md)).toContain(f.shas[0]);
@@ -1441,7 +1454,7 @@ describe("content", () => {
   it("bisect_with_the_same_good_bound_is_not_flagged", async () => {
     const f = await fixture();
     const v = proven(f);
-    v.candidates[0]!.evidenceIds = [f.ev("execution", "culprit", f.shas[2], { data: { goodBound: f.shas[1], parentsTested: true } })];
+    v.candidates[0]!.evidenceIds = [keptLink(v), f.ev("execution", "culprit", f.shas[2], { data: { goodBound: f.shas[1], parentsTested: true } })];
     const { md, json } = await submitOk(f, v);
     expect(md).not.toContain("unverified");
     expect(json.flags).toEqual([]);
@@ -1450,7 +1463,7 @@ describe("content", () => {
   it("untested_parents_appear_in_the_header", async () => {
     const f = await fixture();
     const v = proven(f);
-    v.candidates[0]!.evidenceIds = [f.ev("execution", "culprit", f.shas[2], { data: { goodBound: f.shas[1], parentsTested: false } })];
+    v.candidates[0]!.evidenceIds = [keptLink(v), f.ev("execution", "culprit", f.shas[2], { data: { goodBound: f.shas[1], parentsTested: false } })];
     expect(headerOf((await submitOk(f, v)).md)).toContain("parents of the culprit never tested");
   });
 
@@ -1529,6 +1542,8 @@ describe("content", () => {
     });
     v.candidates[0]!.mr = "!1 | fake column\n# Fake";
     v.candidates[0]!.branch = "[x](http://evil.example)";
+    // Hostile values as a tracker would return them: cited, so accepted, and still escaped in the report.
+    v.candidates[0]!.evidenceIds.push(f.ev("claim", undefined, undefined, { source: "link_change", summary: "!1 | fake column\n# Fake [x](http://evil.example)", untrusted: true }));
     v.goodStateEvidenceId = f.ev("attestation", "good", f.shas[1], { data: { statement: attack } });
     f.inv.coverage.notExamined.push(attack);
     const { md } = await submitOk(f, v);

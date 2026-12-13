@@ -3,7 +3,7 @@ import { constants, copyFileSync, cpSync, lstatSync, mkdirSync, rmdirSync, rmSyn
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { checkCommand, DEFAULT_TIMEOUT_MS, runCommand, storedOutput } from "./exec.js";
-import { addProof, checkRelative, commandFor, fixGone, gitOut, meets, repoState, stepOf, type Gate } from "./gate.js";
+import { addProof, checkRelative, commandFor, fixGone, gitOut, meets, noFilters, repoState, stepOf, type Gate } from "./gate.js";
 import { git } from "./git.js";
 import { redact } from "./secrets.js";
 
@@ -80,16 +80,18 @@ export async function revertFails(gate: Gate, input: { fixCommit: string; testFi
   const copy = join(parentDir, randomUUID().slice(0, 8));
   mkdirSync(parentDir, { recursive: true });
   try {
-    await gitOut(gate.repo, ["worktree", "add", "--detach", "--quiet", copy, parent]);
-    await gitOut(copy, ["checkout", "--quiet", fix, "--", `:(literal)${testFile}`]);
+    // The copy shares the repository's config: its filter drivers would run on every file written there.
+    const safe = { env: await noFilters(gate.repo) };
+    await gitOut(gate.repo, ["worktree", "add", "--detach", "--quiet", copy, parent], safe);
+    await gitOut(copy, ["checkout", "--quiet", fix, "--", `:(literal)${testFile}`], safe);
     copyInto(gate.repo, copy, copyFiles, copyDirs);
     checkCommand(command, copy);
     const reverted = await runCommand(command, copy, timeoutMs);
     let controlExitCode: number | null | undefined;
     let failure = reverted.failure;
     if (reverted.exitCode !== null && reverted.exitCode !== 0) {
-      await gitOut(copy, ["checkout", "--quiet", "--force", "--detach", fix]);
-      await gitOut(copy, ["clean", "-fdxq"]);
+      await gitOut(copy, ["checkout", "--quiet", "--force", "--detach", fix], safe);
+      await gitOut(copy, ["clean", "-fdxq"], safe);
       copyInto(gate.repo, copy, copyFiles, copyDirs);
       const control = await runCommand(command, copy, timeoutMs);
       controlExitCode = control.exitCode;

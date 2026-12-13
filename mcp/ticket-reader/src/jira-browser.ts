@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { namesUser, type BrowserCookie, type SessionOutcome, type SessionProvider } from "./jira-session.js";
@@ -27,6 +27,8 @@ export interface PlaywrightModule {
 
 export interface BrowserOptions {
   profileDir?: string;
+  /** How long a saved login is reused; by default `sessionMaxAgeMs(process.env)`. */
+  maxAgeMs?: number;
   importPlaywright?: () => Promise<PlaywrightModule>;
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
@@ -37,8 +39,45 @@ export function defaultProfileDir(): string {
 }
 
 /** Recent path first, then older ones: Chromium moved its cookies file. */
+const COOKIE_FILES = [["Default", "Network", "Cookies"], ["Default", "Cookies"], ["Cookies"]];
+
 export function profileHasSession(dir: string): boolean {
-  return [["Default", "Network", "Cookies"], ["Default", "Cookies"], ["Cookies"]].some((parts) => existsSync(join(dir, ...parts)));
+  return COOKIE_FILES.some((parts) => existsSync(join(dir, ...parts)));
+}
+
+/** Written in the profile after a login in the window: its date is the date of that login. */
+export const LOGIN_MARKER = ".proofbench-login";
+const HOUR_MS = 3_600_000;
+const DEFAULT_MAX_AGE_HOURS = 24;
+const MAX_MAX_AGE_HOURS = 30 * 24;
+
+/** JIRA_SESSION_MAX_HOURS: how long a saved login is reused, 24 h by default, 30 days at most. */
+export function sessionMaxAgeMs(env: Record<string, string | undefined>): number {
+  const n = Number(env["JIRA_SESSION_MAX_HOURS"]);
+  return (Number.isFinite(n) && n > 0 ? Math.min(n, MAX_MAX_AGE_HOURS) : DEFAULT_MAX_AGE_HOURS) * HOUR_MS;
+}
+
+/** Date of the last login: the marker, or for a profile from an older version, its cookies file. */
+function loginTime(dir: string): number | null {
+  for (const parts of [[LOGIN_MARKER], ...COOKIE_FILES]) {
+    const p = join(dir, ...parts);
+    if (existsSync(p)) return statSync(p).mtimeMs;
+  }
+  return null;
+}
+
+/**
+ * The profile holds the identity provider's session, which opens more than Jira: it stays its owner's alone, and
+ * a login older than the maximum age is thrown away rather than reused.
+ */
+function prepareProfile(dir: string, maxAgeMs: number): void {
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  if (process.platform !== "win32") chmodSync(dir, 0o700);
+  const last = loginTime(dir);
+  if (last !== null && Date.now() - last > maxAgeMs) {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+  }
 }
 
 /** Specifier held in a variable: neither the build nor the server load depends on this optional package. */
@@ -76,6 +115,7 @@ export function createBrowserProvider(options: BrowserOptions = {}): SessionProv
   const importPlaywright = options.importPlaywright ?? loadPlaywright;
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const now = options.now ?? Date.now;
+  const maxAgeMs = options.maxAgeMs ?? sessionMaxAgeMs(process.env);
 
   return async ({ baseUrl, loginTimeoutMs, allowWindow }): Promise<SessionOutcome> => {
     let chromium: PlaywrightModule["chromium"];
@@ -87,7 +127,7 @@ export function createBrowserProvider(options: BrowserOptions = {}): SessionProv
     const probeUrl = `${baseUrl}/rest/api/2/myself`;
 
     try {
-      mkdirSync(profileDir, { recursive: true, mode: 0o700 });
+      prepareProfile(profileDir, maxAgeMs);
       if (profileHasSession(profileDir)) {
         const context = await chromium.launchPersistentContext(profileDir, { headless: true });
         try {
@@ -109,6 +149,7 @@ export function createBrowserProvider(options: BrowserOptions = {}): SessionProv
         const deadline = now() + loginTimeoutMs;
         for (;;) {
           if (await isAuthenticated(context, probeUrl)) {
+            writeFileSync(join(profileDir, LOGIN_MARKER), new Date().toISOString(), { mode: 0o600 });
             return { ok: true, cookies: await context.cookies(baseUrl), windowOpened: true };
           }
           const left = deadline - now();

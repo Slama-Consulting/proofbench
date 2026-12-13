@@ -14,7 +14,7 @@ const IS_WIN = process.platform === "win32";
 const SHELL_META_RE = /[&|<>^%!"\r\n]/;
 const BATCH_RE = /\.(bat|cmd)[\s.]*$/i;
 const STRICT_BATCH_RE = /\.(bat|cmd)$/i;
-const SHELLS = new Set(["cmd", "powershell", "pwsh", "bash", "sh"]);
+const SHELLS = new Set(["cmd", "powershell", "pwsh", "bash", "sh", "dash", "zsh", "ksh", "mksh", "fish", "csh", "tcsh", "ash", "busybox"]);
 
 export interface RunResult {
   /** `null`: no usable code (launch failure, signal, timeout, output too long). */
@@ -69,6 +69,11 @@ export function resolveCommand(command: string[], root: string, platform: string
   if (!file) refuse("empty command");
   // Otherwise a single argument would bring back the shell that everything else avoids.
   if (SHELLS.has(baseName(file))) refuse(`no shell at the head of a command: ${JSON.stringify(file)}`);
+  if (baseName(file) === "env") {
+    // `env` starts the first argument that is neither an option nor an assignment.
+    const started = args.find((a) => !a.startsWith("-") && !/^[A-Za-z_][A-Za-z0-9_]*=/.test(a));
+    if (started === undefined || SHELLS.has(baseName(started))) refuse(`no shell at the head of a command, even behind env: ${JSON.stringify(started ?? "")}`);
+  }
   if (platform === "win32" && BATCH_RE.test(file)) return resolveBatch(command, root);
   return { file, args, verbatim: false };
 }

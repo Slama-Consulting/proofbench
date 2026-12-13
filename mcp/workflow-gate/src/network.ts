@@ -1,4 +1,4 @@
-import { readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { storedOutput } from "./exec.js";
@@ -41,6 +41,10 @@ function repoKey(path: string): string {
 
 /** Only the user's file is authoritative, never a file from the repo. Missing or unreadable: no host. */
 export function stagingHosts(repo: string, configPath: string = defaultConfigPath()): string[] {
+  // The file that says which hosts may be probed must be the user's alone.
+  if (process.platform !== "win32" && existsSync(configPath) && (statSync(configPath).mode & 0o022) !== 0) {
+    throw new Error(`config.json is writable by other users: refused (${configPath}). Run chmod 600 on it.`);
+  }
   let repos: unknown;
   try {
     repos = (JSON.parse(readFileSync(configPath, "utf8")) as { repos?: unknown }).repos;
@@ -53,6 +57,9 @@ export function stagingHosts(repo: string, configPath: string = defaultConfigPat
   return Array.isArray(entry?.stagingHosts) ? entry.stagingHosts.filter((h): h is string => typeof h === "string").map((h) => h.toLowerCase()) : [];
 }
 
+/** Host name labels that say production, besides any name containing `prod`. */
+const PRODUCTION_LABELS = new Set(["prd", "live", "production"]);
+
 /** Returns the accepted URL, or throws: no request is sent on a refusal. */
 export function checkTarget(rawUrl: string, hosts: readonly string[]): URL {
   let url: URL;
@@ -63,11 +70,11 @@ export function checkTarget(rawUrl: string, hosts: readonly string[]): URL {
   }
   const host = url.hostname.toLowerCase();
   if (url.username || url.password) throw new Error("URL refused: credentials in the URL");
-  if (host.includes("prod")) throw new Error(`Host refused: never production (${host})`);
+  if (host.includes("prod") || host.split(/[.-]/).some((label) => PRODUCTION_LABELS.has(label))) throw new Error(`Host refused: never production (${host})`);
   if (url.protocol !== "https:" && !(url.protocol === "http:" && LOCAL_HOSTS.has(host))) {
     throw new Error("URL refused: HTTPS required outside localhost");
   }
-  if (!hosts.includes(host) && !hosts.includes(url.host.toLowerCase())) throw new Error(`Host refused, not in stagingHosts: ${host}`);
+  if (!hosts.includes(host) && !hosts.includes(url.host.toLowerCase())) throw new Error(`Host refused, not in the staging hosts frozen at gate_start: ${host}`);
   return url;
 }
 
@@ -133,7 +140,8 @@ export function createLimiter(): <T>(work: () => Promise<T>) => Promise<T> {
 export async function httpProbe(gate: Gate, input: HttpInput, limiter: ReturnType<typeof createLimiter>, opts: { configPath?: string | undefined; root?: string | undefined }) {
   const step = stepOf(gate, "api_staging");
   if (!gate.authorizedBy) throw new Error("Network test refused: authorizedBy missing from gate_start");
-  const url = checkTarget(input.url, stagingHosts(gate.repo, opts.configPath));
+  // The hosts read at gate_start, sealed with the gate: a config.json edited since then changes nothing.
+  const url = checkTarget(input.url, gate.stagingHosts ?? []);
   if (Object.keys(input.headers ?? {}).some((h) => METHOD_OVERRIDE_RE.test(h))) throw new Error("Header refused: it would change the method, GET or POST only");
   if (gate.httpCount >= MAX_REQUESTS) throw new Error(`Limit reached: ${MAX_REQUESTS} requests per gate`);
   gate.httpCount += 1;

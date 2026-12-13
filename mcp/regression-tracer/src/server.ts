@@ -4,7 +4,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
-import { bisectAbort, bisectAnswer, bisectAuto, bisectConfirm, bisectStart, recordAttestation } from "./bisect.js";
+import { bisectAbort, bisectAnswer, bisectAuto, bisectConfirm, bisectStart, MAX_AUTO_BUDGET_MS, recordAttestation } from "./bisect.js";
 import { checkFix, fetchRefs, knownSecrets, scrubGitOutput } from "./fix.js";
 import { redact } from "./http.js";
 import {
@@ -248,8 +248,8 @@ export function createServer(deps: ServerDeps = {}): McpServer {
 
   investigationTool(
     "locate_code",
-    "Finds the code from a trace (trace, with mappingPath if it is obfuscated) or from the log text (logText). Read needsInput.",
-    READS,
+    "Finds the code from a trace (trace, with mappingPath if it is obfuscated) or from the log text (logText). Read needsInput. With mappingPath, runs the retrace program of ~/.proofbench/config.json or PATH, without the server's tokens.",
+    ADDS,
     z.strictObject({
       ...inSnapshot,
       trace: z.string().optional(),
@@ -320,14 +320,14 @@ export function createServer(deps: ServerDeps = {}): McpServer {
 
   citingTool(
     "bisect_auto",
-    "Automatic bisect: runs the command on each commit, without a shell, within the limit of budgetMs. Runs code from the repository.",
+    "Automatic bisect: runs the command on each commit, without a shell, within the limit of budgetMs (at most 6 hours). Runs code from the repository. A shell at the head of the command is refused, and the repository's git config, hooks and info/attributes are put back if the tested code changed them.",
     { ...ERASES, openWorldHint: true },
     z.strictObject({
       ...inSnapshot,
       good: id,
       bad: id,
       command: z.array(z.string()).min(1),
-      budgetMs: z.number().positive(),
+      budgetMs: z.number().positive().max(MAX_AUTO_BUDGET_MS),
       expectedFailure: z.string().optional(),
     }),
     (inv, { snapshotPath, good, bad, command, budgetMs, expectedFailure }) =>
