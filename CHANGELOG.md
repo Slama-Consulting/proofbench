@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 - 2026-12-13
 
 - `workflow-gate`: gate files are sealed. The server keeps the SHA-256 of each gate file it writes, in memory, and refuses to run, report or score a gate whose file changed or that it did not open: an agent can no longer swap a command or forge a proof by editing `~/.proofbench/gates`. A gate does not survive a server restart. The gates folder is 0700 and its files 0600 outside Windows. Earlier gates still appear in `recentGates`.
 - `regression-tracer`: investigation files are sealed the same way. A file edited while the server runs is refused. A file the server did not write (after a restart, or from another process) is reloaded and marked, and the report names the evidence that was on disk unprotected. The folder is 0700 and its files 0600 outside Windows.
