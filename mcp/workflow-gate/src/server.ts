@@ -31,7 +31,7 @@ const timeoutMs = z.number().int().positive().max(6 * 3_600_000).optional();
 
 export function createServer(deps: ServerDeps = {}): McpServer {
   const { gatesDir, worktreesDir, configPath } = deps;
-  const server = new McpServer({ name: "workflow-gate", version: "0.6.1" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "workflow-gate", version: "0.7.0" }, { instructions: INSTRUCTIONS });
   const queues = new Map<string, Promise<unknown>>();
   const limiter = createLimiter();
 
@@ -70,7 +70,7 @@ export function createServer(deps: ServerDeps = {}): McpServer {
 
   tool(
     "gate_start",
-    "Opens a gate: workflow, repo, commands as arrays. Only these commands will run. authorizedBy (written text) is required for any network test; the staging hosts of ~/.proofbench/config.json are then read once, listed in the result and frozen for the gate.",
+    "Opens a gate: workflow, repo, commands as arrays. Only these commands will run. authorizedBy (written text) is required for any network test; the staging hosts of ~/.proofbench/config.json are then read once, listed in the result and frozen for the gate. sandbox (or PROOFBENCH_SANDBOX=1): every command runs in bubblewrap, Linux only, refused here if bubblewrap is missing. Not for running anything yet, nor with a command the user has not seen in the approval prompt.",
     SENSITIVE,
     z.strictObject({
       workflow: z.enum(["security-audit", "clean-up", "build-feature", "fix-bug"]),
@@ -85,6 +85,13 @@ export function createServer(deps: ServerDeps = {}): McpServer {
       lintMarker: z.string().min(1).optional(),
       watchIgnored: z.array(z.string()).optional(),
       authorizedBy: z.string().optional(),
+      sandbox: z
+        .strictObject({
+          network: z.boolean().optional().describe("true lets the commands reach the network (dependency downloads); off by default"),
+          writable: z.array(z.string().min(1)).max(10).optional().describe("Absolute folders the commands may write besides the repository, e.g. ~/.gradle; never the home folder or a credential folder"),
+        })
+        .optional()
+        .describe("Runs every command of this gate in a bubblewrap sandbox (Linux): system read-only, credentials hidden, network off unless network is true"),
     }),
     ({ commands, ...rest }) =>
       startGate(
@@ -99,7 +106,7 @@ export function createServer(deps: ServerDeps = {}): McpServer {
 
   tool(
     "gate_run",
-    "Runs the step's command, without a shell, and records the proof. Default timeout: 30 minutes. The revert_fails step requires fixCommit and testFile: it replays the test in a copy, at the fix's parent, without touching the checkout. copyFiles and copyDirs: untracked files and folders that are needed, relative to the repo.",
+    "Runs the step's command, without a shell, and records the proof. Default timeout: 30 minutes. The revert_fails step requires fixCommit and testFile: it replays the test in a copy, at the fix's parent, without touching the checkout. copyFiles and copyDirs: untracked files and folders that are needed, relative to the repo. Not for a command outside the gate: it runs with the user's rights, in the repository itself except revert_fails.",
     SENSITIVE,
     z.strictObject({ gateId, step: z.string().min(1), timeoutMs, fixCommit: z.string().min(1).optional(), testFile: z.string().min(1).optional(), copyFiles: z.array(z.string()).optional(), copyDirs: z.array(z.string()).optional() }),
     ({ gateId: id, step, timeoutMs: limit, fixCommit, testFile, copyFiles, copyDirs }) =>
@@ -115,7 +122,7 @@ export function createServer(deps: ServerDeps = {}): McpServer {
 
   tool(
     "gate_note",
-    "Records the note for a judged step. A note never counts as proof. release_apk requires examinedFile and examinedSha256.",
+    "Records the note for a judged step. A note never counts as proof. release_apk requires examinedFile and examinedSha256. Not a substitute for a run step: a note never raises the score.",
     RECORDS,
     z.strictObject({ gateId, step: z.string().min(1), note: z.string().min(1), examinedFile: z.string().min(1).optional(), examinedSha256: z.string().min(1).optional() }),
     ({ gateId: id, step, ...input }) =>
@@ -125,11 +132,11 @@ export function createServer(deps: ServerDeps = {}): McpServer {
       }),
   );
 
-  tool("gate_status", "Says what is proved and what is missing, on the repo's current state.", READS, z.strictObject({ gateId }), ({ gateId: id }) => statusOf(loadGate(id, gatesDir)));
+  tool("gate_status", "Says what is proved and what is missing, on the repo's current state. Not the score: gate_close computes it.", READS, z.strictObject({ gateId }), ({ gateId: id }) => statusOf(loadGate(id, gatesDir)));
 
   tool(
     "gate_close",
-    "Computes the score and writes the report to .proofbench/reports. The score is never an input.",
+    "Computes the score and writes the report to .proofbench/reports. The score is never an input. Not for announcing a score before calling it, nor for correcting it.",
     SENSITIVE,
     z.strictObject({ gateId }),
     ({ gateId: id }) => onGate(id, (gate) => closeGate(gate, gatesDir)),
@@ -137,7 +144,7 @@ export function createServer(deps: ServerDeps = {}): McpServer {
 
   tool(
     "gate_http",
-    "One GET or POST request to a staging host frozen at gate_start, never production, without following redirects, one per second, 200 per gate.",
+    "One GET or POST request to a staging host frozen at gate_start, never production, without following redirects, one per second, 200 per gate. Not for production, a host absent from config.json, or a request that deletes or changes someone else's data.",
     SENSITIVE,
     z.strictObject({
       gateId,
@@ -152,7 +159,7 @@ export function createServer(deps: ServerDeps = {}): McpServer {
 
   tool(
     "gate_scan_secrets",
-    "Looks for keys at HEAD and in the whole history. Shows file, commit and masked value, never the secret.",
+    "Looks for keys at HEAD and in the whole history. Shows file, commit and masked value, never the secret. Not for showing or testing a secret found: report it, the user revokes it.",
     RECORDS,
     z.strictObject({ gateId, timeoutMs }),
     ({ gateId: id, timeoutMs: limit }) => onGate(id, (gate) => scanSecrets(gate, limit)),
@@ -160,7 +167,7 @@ export function createServer(deps: ServerDeps = {}): McpServer {
 
   tool(
     "gate_scan_manifest",
-    "Reads the AndroidManifest.xml files: allowBackup, debuggable, components exported without permission, cleartext HTTP. Code 0 with no finding, 1 with findings, 2 if no manifest is read.",
+    "Reads the AndroidManifest.xml files: allowBackup, debuggable, components exported without permission, cleartext HTTP. Code 0 with no finding, 1 with findings, 2 if no manifest is read. Not a verdict on exported components: some are exported on purpose, the user says which.",
     RECORDS,
     z.strictObject({ gateId }),
     ({ gateId: id }) => onGate(id, scanManifest),

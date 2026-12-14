@@ -73,6 +73,7 @@ The text is split into heading-based chunks (about 1500 characters), ranked with
 * Allowlist of system tools: `git`, `node`, `npm`, `adb`, `java`, `python3`, `docker`.
 * Arguments: only `--help`, `-h`, `--version`, `-V`, `-version`, `help <sub-command>` or `<sub-command> --help`. Words are lowercase letters, digits and `-`; shell metacharacters are refused. Interpreters (`node`, `java`, `python3`) accept a single flag only, so they can never be asked to run a file; `adb` accepts no `shell` or device-changing sub-command.
 * `execFile` without a shell, a clean environment (no inherited tokens), 10 s timeout, output capped at 40 KiB, working directory set to the OS temp directory (never the repository, which could shadow executables).
+* Like every request of this server, refused while `~/.proofbench/STOP` exists, and written first to `~/.proofbench/audit.log` (tool and arguments; for a request, the URL without its query).
 * It never runs `gradlew`, `mvnw`, scripts or anything from the project.
 
 ## Supported ecosystems

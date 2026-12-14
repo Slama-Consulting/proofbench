@@ -1,4 +1,5 @@
 import { DiskCache } from "./cache.js";
+import { guard } from "./guard.js";
 
 export type FetchFn = typeof fetch;
 
@@ -20,7 +21,7 @@ export const REQUEST_TIMEOUT_MS = 10_000;
 export const MAX_BODY_BYTES = 2 * 1024 * 1024;
 export const MAX_REQUESTS_PER_CALL = 30;
 const MAX_REDIRECTS = 3;
-const USER_AGENT = "docs-lookup/0.6.1";
+const USER_AGENT = "docs-lookup/0.7.0";
 
 export interface HttpOptions {
   fetchFn?: FetchFn;
@@ -131,6 +132,11 @@ export class Http {
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
       if (this.requests >= budget) return { ok: false, error: `request budget exhausted (${budget} per call)` };
       this.requests++;
+      try {
+        guard("docs-lookup", "http_get", { url: `${current.origin}${current.pathname}`, authenticated: Boolean(this.opts.githubToken) && current.hostname === "api.github.com" });
+      } catch (e) {
+        return { ok: false, error: (e as Error).message };
+      }
       await this.limiter.wait(current.hostname);
       const headers: Record<string, string> = { Accept: accept, "User-Agent": USER_AGENT };
       if (this.opts.githubToken && current.hostname === "api.github.com" && current.protocol === "https:") {

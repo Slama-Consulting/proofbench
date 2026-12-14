@@ -14,7 +14,7 @@ const servers = readdirSync(join(root, "mcp"), { withFileTypes: true }).filter((
 const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
 test("each shared module is the same file in every server that has it", () => {
-  for (const name of ["shield.ts", "guard.ts", "run.ts"]) {
+  for (const name of ["shield.ts", "guard.ts", "run.ts", "sandbox.ts"]) {
     const copies = servers.map((s) => join(root, "mcp", s, "src", name)).filter(existsSync);
     assert.ok(copies.length >= 2, `${name}: at least two copies`);
     const [first, ...rest] = copies.map((p) => readFileSync(p, "utf8"));

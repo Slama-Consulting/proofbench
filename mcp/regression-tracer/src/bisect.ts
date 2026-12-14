@@ -3,6 +3,7 @@ import { git, isSecretName, type GitResult } from "./git.js";
 import { assertIsolatedCopy, refreshCopyRefs } from "./shield.js";
 import { guard } from "./guard.js";
 import { runProgram, type RunResult } from "./run.js";
+import { assertSandboxAvailable, sandboxFor, type Sandbox, type SandboxOptions } from "./sandbox.js";
 import { addEvidence, type Evidence, type Investigation, type ReusedAnswer, type Snapshot } from "./investigation.js";
 import { sessionSecrets } from "./jira-session.js";
 import { assertInWorktrees, defaultWorktreesDir, restoreCopyFiles } from "./snapshot.js";
@@ -638,8 +639,8 @@ function redact(text: string): string {
 }
 
 /** No shell; see run.ts. */
-function runCommand(command: string[], cwd: string, limitMs: number): Promise<RunResult> {
-  return runProgram(command[0]!, command.slice(1), { cwd, env: commandEnv(), limitMs });
+function runCommand(command: string[], cwd: string, limitMs: number, sandbox?: Sandbox): Promise<RunResult> {
+  return runProgram(command[0]!, command.slice(1), { cwd, env: commandEnv(), limitMs, sandbox });
 }
 
 /** Masks before cutting: a secret straddling the limit must not come out half-revealed. The end carries the failure. */
@@ -678,6 +679,7 @@ interface AutoRun {
   cwd: string;
   command: string[];
   expectedFailure: string | undefined;
+  sandbox: Sandbox | undefined;
   /** Masked versions: the only ones allowed into evidence. */
   storedCommand: string[];
   storedExpectedFailure: string | undefined;
@@ -743,7 +745,7 @@ async function testCommit(run: AutoRun, sha: string): Promise<{ answer: BisectAn
   guard("regression-tracer", "bisect_auto", { investigationId: run.inv.id, repoId: run.snapshot.repoId, sha, command: run.storedCommand });
   // The copy is a clone of its own: what this test does to its git folder never reaches the user's repository,
   // and the shield reads the copy's filters again before the next checkout.
-  const result = await runCommand(run.command, run.cwd, left);
+  const result = await runCommand(run.command, run.cwd, left, run.sandbox);
   const after = await workspace(run.cwd);
   const answer = answerOf(result, run.expectedFailure);
 
@@ -891,12 +893,16 @@ export async function bisectAuto(
   budgetMs: number,
   expectedFailure?: string,
   worktreesDir: string = defaultWorktreesDir(),
+  sandboxOption?: SandboxOptions,
 ): Promise<BisectAutoStep> {
   const owned = ownedSnapshot(inv, snapshot, worktreesDir);
   const cwd = owned.path;
   checkAutoInput(command, budgetMs, expectedFailure);
+  // Asked for and impossible here: refused now, before anything runs.
+  const sandbox = sandboxFor(sandboxOption);
+  if (sandbox) assertSandboxAvailable();
   const storedCommand = command.map(redact);
-  guard("regression-tracer", "bisect_auto_start", { investigationId: inv.id, repoId: owned.repoId, good, bad, command: storedCommand });
+  guard("regression-tracer", "bisect_auto_start", { investigationId: inv.id, repoId: owned.repoId, good, bad, command: storedCommand, sandbox: sandbox ?? null });
   return exclusive(cwd, async () => {
     await assertOwnCopy(cwd);
     // Names as the repository knows them now: a branch made after the copy was opened is known too.
@@ -912,9 +918,10 @@ export async function bisectAuto(
       cwd,
       command,
       expectedFailure,
+      sandbox,
       storedCommand,
       storedExpectedFailure: expectedFailure === undefined ? undefined : redact(expectedFailure),
-      source: `automatic bisect: ${storedCommand.join(" ")}`,
+      source: `automatic bisect${sandbox ? ` (sandbox, network ${sandbox.network ? "on" : "off"})` : ""}: ${storedCommand.join(" ")}`,
       budgetMs,
       deadline: Date.now() + budgetMs,
       outputs: new Map(),

@@ -28,7 +28,7 @@ npm run build
 
 | Tool | Role | Sensitive |
 |---|---|---|
-| `gate_start` | Opens a run: `workflow`, `repoPath`, `commands` (`test`, `lint`, `build`, `audit`, `failingTest`, as arrays), `lintMarker`, `watchIgnored`, `authorizedBy` (one sentence). | Yes |
+| `gate_start` | Opens a run: `workflow`, `repoPath`, `commands` (`test`, `lint`, `build`, `audit`, `failingTest`, as arrays), `lintMarker`, `watchIgnored`, `authorizedBy` (one sentence), `sandbox` (`network`, `writable`: runs every command of the gate in bubblewrap, Linux only). | Yes |
 | `gate_run` | Runs the step's command. No command as input: only those from `gate_start` run. `timeoutMs`: 30 minutes by default. | Yes |
 | `gate_note` | Note for a `judged` step. `release_apk` requires `examinedFile` and `examinedSha256`, re-read at every computation. | No |
 | `gate_status` | What is proven, what is missing. | No |
@@ -76,6 +76,8 @@ No program is refused by name: a shell or `env` at the head of a command runs li
 Commands are approved by the user at `gate_start`, and that approval is the control: `node script.js` can do anything. The `node` forms and the `.bat` rules stop a mistake, or a command line that would not do what its array says.
 
 After each `gate_run`, which runs in the repository itself, the repository's git control files are put back from an allowlist (see the safety model in the main README), and the result lists them in `gitControlRestored`; one run at a time per repository. `revert_fails` runs in a separate clone and needs none of this. Every git call goes through `src/shield.ts`. While `~/.proofbench/STOP` exists, `gate_run` and `gate_http` refuse to run; each run and request is first written to `~/.proofbench/audit.log`.
+
+With `PROOFBENCH_SANDBOX=1` (the plugin's `sandbox` setting) or a `sandbox` option at `gate_start`, `gate_run` and `revert_fails` run each command in bubblewrap (`src/sandbox.ts`, the same file in `regression-tracer`): system read-only, only the working folder and the `writable` folders writable, a private `/tmp`, credentials hidden, no network unless `network: true`, everything the command started stopped with it. Asked for and impossible (not Linux, no bubblewrap in a system folder), `gate_start` is refused. Each result says `sandboxed`. A script in `/tmp` outside the repository is not visible inside: list its folder in `writable`.
 
 Two steps cannot have the same command, paths normalised, and an executable that cannot be found is refused from `gate_start`. For a Node project, call the tool directly: `["node", "node_modules/vitest/vitest.mjs", "run"]`.
 

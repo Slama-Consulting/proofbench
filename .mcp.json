@@ -8,14 +8,18 @@
       "env": {
         "JIRA_BASE_URL": "${user_config.jira_base_url}",
         "GITLAB_HOST": "${user_config.gitlab_host}",
-        "GITLAB_TOKEN": "${user_config.gitlab_token}"
+        "GITLAB_TOKEN": "${user_config.gitlab_token}",
+        "PROOFBENCH_SANDBOX": "${user_config.sandbox}"
       }
     },
     "workflow-gate": {
       "command": "node",
       "args": [
         "${CLAUDE_PLUGIN_ROOT}/bundle/workflow-gate.mjs"
-      ]
+      ],
+      "env": {
+        "PROOFBENCH_SANDBOX": "${user_config.sandbox}"
+      }
     },
     "apk-inspector": {
       "command": "node",

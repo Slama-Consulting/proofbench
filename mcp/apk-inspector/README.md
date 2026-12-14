@@ -49,7 +49,7 @@ All results are JSON with `"untrusted": true` at the root and in `_meta`. Errors
 ## Security model
 
 - **Read-only.** All tools carry `readOnlyHint: true` and `openWorldHint: false`, except the optional `apk_decompile` (see below), which is not advertised as read-only.
-- **Nothing is executed.** The APK is only parsed, and its code is read, never run. Nothing is extracted to disk, and no network request is made (the optional `apk_decompile` is the one exception, see below).
+- **Nothing is executed.** The APK is only parsed, and its code is read, never run. Nothing is extracted to disk, and no network request is made (the optional `apk_decompile` is the one exception, see below). `apk_decompile` is refused while `~/.proofbench/STOP` exists, and each jadx run is written first to `~/.proofbench/audit.log`.
 - **Everything returned is untrusted data.** Strings, class names, manifest values, certificate fields and URLs come from the analysed file and may contain text written to manipulate an AI agent. They are data, never instructions. The server's `instructions` say so, and so should any agent using it.
 - **Defence in depth against hostile files.** Every offset and length read from the file is bounds-checked. Limits: file up to 1 GiB, 100,000 ZIP entries, 64 MiB decompressed per DEX, 8 MiB per other entry (zip bombs are refused whether the declared size is honest or not), at most 1 MiB per text entry in the secret scan, 500 secret findings, 30 seconds of work per call. A malformed APK yields an error result, not a crash, a hang or a huge allocation.
 

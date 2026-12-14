@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0 - 2026-12-14
+
+- `workflow-gate`, `regression-tracer`: an optional sandbox, on Linux. With the plugin's `sandbox` setting at `1` (`PROOFBENCH_SANDBOX=1`), or a `sandbox` option on `gate_start` or `bisect_auto`, the commands of `gate_run`, `revert_fails` and `bisect_auto` run in bubblewrap: the system read-only, only the working folder and the folders listed in `writable` writable, a private `/tmp`, credential folders and files hidden, no network unless `network: true`, and a process namespace of their own, so that a daemon or a `setsid` the command started stops with it. bubblewrap is looked for in system folders only, never in `PATH`. Asked for and impossible, the gate or the bisect is refused before anything runs. `writable` never takes the home folder, one of its parents or a credential folder. Each `gate_run` result says `sandboxed`, `gate_start` says when the sandbox is off, and a sandboxed bisect's evidence says so. Off by default: a build that downloads dependencies needs `network: true` and its cache folder in `writable`.
+- `docs-lookup`, `apk-inspector`: the stop switch and the audit log now cover them too. While `~/.proofbench/STOP` exists, no registry or GitHub request, no `--help` and no jadx runs; each one is written first to `~/.proofbench/audit.log`.
+- Every tool description, in the five servers, now says what the tool is not for. A test checks it in each server.
+- `evals/`: 43 requests in French and English with the skill the router should pick, and `scripts/eval-skills.mjs`, which runs them through `claude -p` with this plugin and prints precision, recall, F1 and the confusion matrix per skill. It calls the model and costs tokens, so it is not in CI; its scoring is tested (`scripts/eval-lib.test.mjs`). It has not been run on this release: the CLI it uses was signed out.
+
 ## 0.6.1 - 2026-12-14
 
 - `regression-tracer`: the `bisect_auto` description, which the agent reads to choose and call the tool, still described 0.5.x: it said that a shell at the head of the command is refused and that the repository's git config, hooks and `info/attributes` are put back. Since 0.6.0 no program is refused by name and the code runs in a separate clone, with the user's rights and no sandbox; the description now says so. A test checks it.

@@ -2980,7 +2980,7 @@ var require_compile = __commonJS({
       const schOrFunc = root.refs[ref];
       if (schOrFunc)
         return schOrFunc;
-      let _sch = resolve7.call(this, root, ref);
+      let _sch = resolve8.call(this, root, ref);
       if (_sch === void 0) {
         const schema = (_a3 = root.localRefs) === null || _a3 === void 0 ? void 0 : _a3[ref];
         const { schemaId } = this.opts;
@@ -3007,7 +3007,7 @@ var require_compile = __commonJS({
     function sameSchemaEnv(s1, s2) {
       return s1.schema === s2.schema && s1.root === s2.root && s1.baseId === s2.baseId;
     }
-    function resolve7(root, ref) {
+    function resolve8(root, ref) {
       let sch;
       while (typeof (sch = this.refs[ref]) == "string")
         ref = sch;
@@ -3871,7 +3871,7 @@ var require_fast_uri = __commonJS({
       }
       return uri;
     }
-    function resolve7(baseURI, relativeURI, options) {
+    function resolve8(baseURI, relativeURI, options) {
       const schemelessOptions = options ? Object.assign({ scheme: "null" }, options) : { scheme: "null" };
       const {
         parsed: baseParsed,
@@ -4262,7 +4262,7 @@ var require_fast_uri = __commonJS({
     var fastUri = {
       SCHEMES,
       normalize,
-      resolve: resolve7,
+      resolve: resolve8,
       resolveComponent,
       equal,
       serialize,
@@ -7252,7 +7252,7 @@ var require_dist = __commonJS({
 });
 
 // mcp/workflow-gate/src/server.ts
-import { realpathSync as realpathSync5 } from "node:fs";
+import { realpathSync as realpathSync6 } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 // mcp/workflow-gate/node_modules/zod/v3/helpers/util.js
@@ -15955,7 +15955,7 @@ var recursive = /* @__PURE__ */ new WeakMap();
 var NONE = 0;
 var ASSUMED = 1;
 var PROVEN = 2;
-function isRecursive(inst, stack, resolve7) {
+function isRecursive(inst, stack, resolve8) {
   const cached2 = recursive.get(inst);
   if (cached2 !== void 0)
     return cached2 ? PROVEN : NONE;
@@ -15965,7 +15965,7 @@ function isRecursive(inst, stack, resolve7) {
   let result = NONE;
   const check2 = (child) => {
     if (result !== PROVEN && child?._zod) {
-      const answer = isRecursive(child, stack, resolve7);
+      const answer = isRecursive(child, stack, resolve8);
       if (answer > result)
         result = answer;
     }
@@ -15976,7 +15976,7 @@ function isRecursive(inst, stack, resolve7) {
       const desc = Object.getOwnPropertyDescriptor(sh, key);
       if (spread && !desc.enumerable)
         continue;
-      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve7) : NONE;
+      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve8) : NONE;
       if (child > answer)
         answer = child;
     }
@@ -16040,7 +16040,7 @@ function isRecursive(inst, stack, resolve7) {
       break;
     // `$ZodLazy` caches its inner on the def, so a resolved edge is followed exactly
     case "lazy": {
-      const inner = def._cachedInner ?? (resolve7 ? inst._zod.innerType : void 0);
+      const inner = def._cachedInner ?? (resolve8 ? inst._zod.innerType : void 0);
       merge2(inner ? isRecursive(inner, stack, false) : ASSUMED);
       break;
     }
@@ -34478,7 +34478,7 @@ var Protocol = class {
           return;
         }
         const pollInterval = task2.pollInterval ?? this._options?.defaultTaskPollInterval ?? 1e3;
-        await new Promise((resolve7) => setTimeout(resolve7, pollInterval));
+        await new Promise((resolve8) => setTimeout(resolve8, pollInterval));
         options?.signal?.throwIfAborted();
       }
     } catch (error62) {
@@ -34495,7 +34495,7 @@ var Protocol = class {
    */
   request(request, resultSchema, options) {
     const { relatedRequestId, resumptionToken, onresumptiontoken, task, relatedTask } = options ?? {};
-    return new Promise((resolve7, reject) => {
+    return new Promise((resolve8, reject) => {
       const earlyReject = (error62) => {
         reject(error62);
       };
@@ -34573,7 +34573,7 @@ var Protocol = class {
           if (!parseResult.success) {
             reject(parseResult.error);
           } else {
-            resolve7(parseResult.data);
+            resolve8(parseResult.data);
           }
         } catch (error62) {
           reject(error62);
@@ -34835,12 +34835,12 @@ var Protocol = class {
       }
     } catch {
     }
-    return new Promise((resolve7, reject) => {
+    return new Promise((resolve8, reject) => {
       if (signal.aborted) {
         reject(new McpError(ErrorCode.InvalidRequest, "Request cancelled"));
         return;
       }
-      const timeoutId = setTimeout(resolve7, interval);
+      const timeoutId = setTimeout(resolve8, interval);
       signal.addEventListener("abort", () => {
         clearTimeout(timeoutId);
         reject(new McpError(ErrorCode.InvalidRequest, "Request cancelled"));
@@ -35980,7 +35980,7 @@ var McpServer = class {
     let task = createTaskResult.task;
     const pollInterval = task.pollInterval ?? 5e3;
     while (task.status !== "completed" && task.status !== "failed" && task.status !== "cancelled") {
-      await new Promise((resolve7) => setTimeout(resolve7, pollInterval));
+      await new Promise((resolve8) => setTimeout(resolve8, pollInterval));
       const updatedTask = await extra.taskStore.getTask(taskId);
       if (!updatedTask) {
         throw new McpError(ErrorCode.InternalError, `Task ${taskId} not found during polling`);
@@ -36644,12 +36644,12 @@ var StdioServerTransport = class {
     this.onclose?.();
   }
   send(message) {
-    return new Promise((resolve7) => {
+    return new Promise((resolve8) => {
       const json2 = serializeMessage(message);
       if (this._stdout.write(json2)) {
-        resolve7();
+        resolve8();
       } else {
-        this._stdout.once("drain", resolve7);
+        this._stdout.once("drain", resolve8);
       }
     });
   }
@@ -36657,9 +36657,9 @@ var StdioServerTransport = class {
 
 // mcp/workflow-gate/src/gate.ts
 import { createHash as createHash3, randomUUID } from "node:crypto";
-import { chmodSync as chmodSync2, lstatSync as lstatSync4, mkdirSync as mkdirSync3, readdirSync as readdirSync2, readFileSync as readFileSync3, readlinkSync as readlinkSync2, realpathSync as realpathSync3, renameSync as renameSync2, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "node:fs";
-import { homedir as homedir3 } from "node:os";
-import { isAbsolute as isAbsolute4, join as join7, relative as relative3, resolve as resolve4, sep } from "node:path";
+import { chmodSync as chmodSync2, lstatSync as lstatSync5, mkdirSync as mkdirSync3, readdirSync as readdirSync2, readFileSync as readFileSync3, readlinkSync as readlinkSync2, realpathSync as realpathSync4, renameSync as renameSync2, rmSync as rmSync2, writeFileSync as writeFileSync2 } from "node:fs";
+import { homedir as homedir4 } from "node:os";
+import { isAbsolute as isAbsolute5, join as join8, relative as relative3, resolve as resolve5, sep as sep2 } from "node:path";
 
 // mcp/workflow-gate/src/checklists.ts
 var run = (id, label, rest) => ({ id, label, kind: "run", required: true, expect: "zero", ...rest });
@@ -36781,8 +36781,8 @@ function readJunitXml(repo, paths, sinceMs) {
 }
 
 // mcp/workflow-gate/src/exec.ts
-import { existsSync as existsSync3, lstatSync as lstatSync3, realpathSync as realpathSync2 } from "node:fs";
-import { isAbsolute as isAbsolute3, join as join5, relative as relative2, resolve as resolve3 } from "node:path";
+import { existsSync as existsSync4, lstatSync as lstatSync4, realpathSync as realpathSync3 } from "node:fs";
+import { isAbsolute as isAbsolute4, join as join6, relative as relative2, resolve as resolve4 } from "node:path";
 
 // mcp/workflow-gate/src/git.ts
 import { execFile, spawn } from "node:child_process";
@@ -37232,7 +37232,7 @@ function placeAt(path, name, opts = {}) {
   const place = { ...base, id: { dev: st.dev, ino: st.ino }, entries: new Map(namesIn(path, base).map((n) => [n, entryAt(join2(path, n))])) };
   if (base.git) {
     place.listed = Object.fromEntries(GIT_FOLDER_LISTS.map((d) => [d, lstatSync2(join2(path, d), { throwIfNoEntry: false })?.isDirectory() ? readdirSync(join2(path, d)) : []]));
-    for (const inside of WATCHED_INSIDE) place.entries.set(inside, entryAt(join2(path, inside)));
+    for (const inside2 of WATCHED_INSIDE) place.entries.set(inside2, entryAt(join2(path, inside2)));
   }
   return place;
 }
@@ -37515,7 +37515,86 @@ async function gitLines(cwd, args, onLine, timeoutMs2) {
 
 // mcp/workflow-gate/src/run.ts
 import { execFile as execFile2, spawn as spawn2 } from "node:child_process";
-import { join as join4 } from "node:path";
+import { join as join5 } from "node:path";
+
+// mcp/workflow-gate/src/sandbox.ts
+import { existsSync as existsSync3, lstatSync as lstatSync3, realpathSync as realpathSync2, statSync as statSync3 } from "node:fs";
+import { homedir as homedir2 } from "node:os";
+import { isAbsolute as isAbsolute3, join as join4, resolve as resolve3, sep } from "node:path";
+var BWRAP_PATHS = ["/usr/bin/bwrap", "/bin/bwrap", "/usr/local/bin/bwrap"];
+var HIDDEN = [
+  ".ssh",
+  ".gnupg",
+  ".aws",
+  ".azure",
+  ".kube",
+  ".docker",
+  ".config/gcloud",
+  ".config/gh",
+  ".config/glab-cli",
+  ".proofbench",
+  ".claude",
+  ".netrc",
+  ".git-credentials",
+  ".npmrc",
+  ".pypirc",
+  ".gradle/gradle.properties",
+  ".m2/settings.xml",
+  ".android/adbkey"
+];
+function sandboxFor(asked) {
+  if (process.env.PROOFBENCH_SANDBOX !== "1" && asked === void 0) return void 0;
+  return { network: asked?.network === true, writable: (asked?.writable ?? []).map(checkWritable) };
+}
+var inside = (path, dir) => path === dir || path.startsWith(dir.endsWith(sep) ? dir : `${dir}${sep}`);
+function checkWritable(path) {
+  if (!isAbsolute3(path)) throw new Error(`Sandbox: writable path must be absolute: ${path}`);
+  if (!existsSync3(path) || !statSync3(path).isDirectory()) throw new Error(`Sandbox: writable path is not a folder: ${path}`);
+  const real = realpathSync2(path);
+  const home = realpathSync2(homedir2());
+  if (inside(home, real)) throw new Error(`Sandbox: the home folder or one of its parents cannot be writable: ${path}`);
+  for (const name of HIDDEN) {
+    const hidden = join4(home, name);
+    if (inside(real, hidden) || inside(hidden, real)) throw new Error(`Sandbox: ${path} holds or is inside ${hidden}, which stays hidden`);
+  }
+  return real;
+}
+function findBwrap(candidates = BWRAP_PATHS) {
+  for (const path of candidates) {
+    const st = lstatSync3(path, { throwIfNoEntry: false });
+    if (!st?.isFile() || st.uid !== 0 || (st.mode & 18) !== 0) continue;
+    return path;
+  }
+  return null;
+}
+function assertSandboxAvailable(candidates = BWRAP_PATHS) {
+  if (process.platform !== "linux") throw new Error(`Sandbox requested, but it exists only on Linux (here: ${process.platform}): refused, nothing runs.`);
+  const bwrap = findBwrap(candidates);
+  if (!bwrap) throw new Error(`Sandbox requested, but bubblewrap is not installed (${candidates.join(", ")}): refused, nothing runs. Install the bubblewrap package.`);
+  return bwrap;
+}
+function sandboxed(file2, args, cwd, sandbox, candidates) {
+  const bwrap = assertSandboxAvailable(candidates);
+  const home = realpathSync2(homedir2());
+  const work = realpathSync2(cwd);
+  const argv = ["--die-with-parent", "--new-session", "--unshare-all", ...sandbox.network ? ["--share-net"] : []];
+  argv.push("--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp");
+  const runtime = typeof process.getuid === "function" ? `/run/user/${process.getuid()}` : "";
+  if (runtime && existsSync3(runtime)) argv.push("--tmpfs", runtime);
+  for (const name of HIDDEN) {
+    const path = join4(home, name);
+    const st = lstatSync3(path, { throwIfNoEntry: false });
+    if (!st) continue;
+    if (st.isDirectory()) argv.push("--tmpfs", path);
+    else argv.push("--ro-bind", "/dev/null", path);
+  }
+  for (const dir of [work, ...sandbox.writable]) argv.push("--bind", dir, dir);
+  argv.push("--chdir", work, "--");
+  argv.push(/[\\/]/.test(file2) ? resolve3(work, file2) : file2, ...args);
+  return { file: bwrap, args: argv };
+}
+
+// mcp/workflow-gate/src/run.ts
 var IS_WIN2 = process.platform === "win32";
 var MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 var KILL_GRACE_MS = 3e3;
@@ -37523,7 +37602,7 @@ function killTree(child) {
   const pid = child.pid;
   if (pid === void 0) return;
   if (IS_WIN2) {
-    const taskkill = join4(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe");
+    const taskkill = join5(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe");
     execFile2(taskkill, ["/pid", String(pid), "/T", "/F"], { windowsHide: true }, () => void 0);
     return;
   }
@@ -37534,6 +37613,14 @@ function killTree(child) {
 }
 function runProgram(file2, args, opts) {
   return new Promise((done) => {
+    if (opts.sandbox) {
+      try {
+        ({ file: file2, args } = sandboxed(file2, args, opts.cwd, opts.sandbox));
+      } catch (e) {
+        done({ exitCode: null, failure: e.message, timedOut: false, stdout: "", stderr: "" });
+        return;
+      }
+    }
     let timedOut = false;
     let settled = false;
     let failure2;
@@ -37619,15 +37706,15 @@ function resolveBatch(command2, root) {
   for (const arg of command2) {
     if (SHELL_META_RE.test(arg)) refuse(`metacharacter in ${JSON.stringify(arg)}`);
   }
-  const real = realpathSync2(root);
-  const full = resolve3(root, script);
-  const st = lstatSync3(full, { throwIfNoEntry: false });
+  const real = realpathSync3(root);
+  const full = resolve4(root, script);
+  const st = lstatSync4(full, { throwIfNoEntry: false });
   if (!st?.isFile() || st.isSymbolicLink()) refuse(`${JSON.stringify(script)} is not a file in the repo`);
-  const rel = relative2(real, realpathSync2(full));
-  if (rel === "" || rel.startsWith("..") || isAbsolute3(rel)) refuse(`${JSON.stringify(script)} is outside the repo`);
+  const rel = relative2(real, realpathSync3(full));
+  if (rel === "" || rel.startsWith("..") || isAbsolute4(rel)) refuse(`${JSON.stringify(script)} is outside the repo`);
   if (SHELL_META_RE.test(rel)) refuse(`metacharacter in ${JSON.stringify(rel)}`);
   const line = [`.\\${rel.split("/").join("\\")}`, ...command2.slice(1)].map((a) => `"${a}"`).join(" ");
-  const cmd = join5(process.env.SystemRoot ?? "C:\\Windows", "System32", "cmd.exe");
+  const cmd = join6(process.env.SystemRoot ?? "C:\\Windows", "System32", "cmd.exe");
   return { file: cmd, args: ["/d", "/s", "/c", `"${line}"`], verbatim: true };
 }
 function resolveCommand(command2, root, platform = process.platform) {
@@ -37638,37 +37725,37 @@ function resolveCommand(command2, root, platform = process.platform) {
 }
 var baseName = (file2) => file2.split(/[\\/]/).at(-1)?.toLowerCase().replace(/[\s.]+$/, "").replace(/\.exe$/, "") ?? "";
 function isInsideLexically(path, root) {
-  const rel = relative2(root, resolve3(root, path));
-  return rel !== "" && !rel.startsWith("..") && !isAbsolute3(rel);
+  const rel = relative2(root, resolve4(root, path));
+  return rel !== "" && !rel.startsWith("..") && !isAbsolute4(rel);
 }
 function insideRepo(path, root) {
-  const full = resolve3(root, path);
-  if (!existsSync3(full)) return false;
-  const rel = relative2(realpathSync2(root), realpathSync2(full));
-  return rel !== "" && !rel.startsWith("..") && !isAbsolute3(rel);
+  const full = resolve4(root, path);
+  if (!existsSync4(full)) return false;
+  const rel = relative2(realpathSync3(root), realpathSync3(full));
+  return rel !== "" && !rel.startsWith("..") && !isAbsolute4(rel);
 }
 function checkNode(command2, root, allowMissing) {
-  const present = (path) => insideRepo(path, root) || allowMissing && !existsSync3(resolve3(root, path)) && isInsideLexically(path, root);
+  const present = (path) => insideRepo(path, root) || allowMissing && !existsSync4(resolve4(root, path)) && isInsideLexically(path, root);
   const [first, ...rest] = command2.slice(1);
   if (first === void 0) refuse("node without a repo script");
   if (first === "--test") {
     for (const path of rest) {
-      if (path.startsWith("-") || isAbsolute3(path) || !present(path)) refuse(`test path: ${JSON.stringify(path)}`);
+      if (path.startsWith("-") || isAbsolute4(path) || !present(path)) refuse(`test path: ${JSON.stringify(path)}`);
     }
     return;
   }
-  const notFile = existsSync3(resolve3(root, first)) && !lstatSync3(resolve3(root, first)).isFile();
+  const notFile = existsSync4(resolve4(root, first)) && !lstatSync4(resolve4(root, first)).isFile();
   if (first.startsWith("-") || !present(first) || notFile) refuse(`node requires a repo script first: ${JSON.stringify(first)}`);
 }
 function commandKey(command2, root) {
   const normal = command2.slice(1).map((arg) => {
-    const full = resolve3(root, arg);
-    return !arg.startsWith("-") && existsSync3(full) ? relative2(realpathSync2(root), realpathSync2(full)) : arg;
+    const full = resolve4(root, arg);
+    return !arg.startsWith("-") && existsSync4(full) ? relative2(realpathSync3(root), realpathSync3(full)) : arg;
   });
   return JSON.stringify([baseName(command2[0]), ...normal]);
 }
 function checkResolvable(file2, root) {
-  const found = /[\\/]/.test(file2) ? existsSync3(resolve3(root, file2)) : findOnPath(file2.replace(/\.exe$/i, "")) !== null;
+  const found = /[\\/]/.test(file2) ? existsSync4(resolve4(root, file2)) : findOnPath(file2.replace(/\.exe$/i, "")) !== null;
   if (found) return;
   throw new Error(`Command not found: ${JSON.stringify(file2)}. On Windows, npm, npx and gradle are .cmd files outside the repo: call node with the tool's path, or gradlew.bat.`);
 }
@@ -37677,9 +37764,9 @@ function checkCommand(command2, root, allowMissing = false) {
   if (baseName(command2[0]) === "node") checkNode(command2, root, allowMissing);
   if (file2 === command2[0]) checkResolvable(file2, root);
 }
-function runCommand(command2, cwd, limitMs) {
+function runCommand(command2, cwd, limitMs, sandbox) {
   const { file: file2, args, verbatim } = resolveCommand(command2, cwd);
-  return runProgram(file2, args, { cwd, env: commandEnv(), limitMs, verbatim });
+  return runProgram(file2, args, { cwd, env: commandEnv(), limitMs, verbatim, sandbox });
 }
 function storedOutput(text, cap = OUTPUT_CAP) {
   const clean = redact(text);
@@ -37689,19 +37776,19 @@ ${clean.slice(-cap)}` : clean;
 
 // mcp/workflow-gate/src/guard.ts
 import { createHash as createHash2 } from "node:crypto";
-import { appendFileSync, chmodSync, existsSync as existsSync4, mkdirSync as mkdirSync2, statSync as statSync3 } from "node:fs";
-import { homedir as homedir2 } from "node:os";
-import { dirname as dirname3, join as join6 } from "node:path";
+import { appendFileSync, chmodSync, existsSync as existsSync5, mkdirSync as mkdirSync2, statSync as statSync4 } from "node:fs";
+import { homedir as homedir3 } from "node:os";
+import { dirname as dirname3, join as join7 } from "node:path";
 function stopFile() {
-  return process.env.PROOFBENCH_STOP_FILE || join6(homedir2(), ".proofbench", "STOP");
+  return process.env.PROOFBENCH_STOP_FILE || join7(homedir3(), ".proofbench", "STOP");
 }
 function auditFile() {
-  return process.env.PROOFBENCH_AUDIT_FILE || join6(homedir2(), ".proofbench", "audit.log");
+  return process.env.PROOFBENCH_AUDIT_FILE || join7(homedir3(), ".proofbench", "audit.log");
 }
 var last = /* @__PURE__ */ new Map();
 function guard(server, action, detail) {
   const stop = stopFile();
-  if (existsSync4(stop)) throw new Error(`Proofbench stopped by ${stop}: nothing runs while that file exists. Delete it to resume.`);
+  if (existsSync5(stop)) throw new Error(`Proofbench stopped by ${stop}: nothing runs while that file exists. Delete it to resume.`);
   const file2 = auditFile();
   const before = last.get(file2);
   const line = JSON.stringify({ at: (/* @__PURE__ */ new Date()).toISOString(), server, pid: process.pid, seq: (before?.seq ?? 0) + 1, action, detail, prev: before?.hash ?? null });
@@ -37712,8 +37799,8 @@ function guard(server, action, detail) {
   last.set(file2, { hash: createHash2("sha256").update(line).digest("hex"), seq: (before?.seq ?? 0) + 1 });
 }
 function assertOwnFile(path, what) {
-  if (process.platform === "win32" || !existsSync4(path)) return;
-  const st = statSync3(path);
+  if (process.platform === "win32" || !existsSync5(path)) return;
+  const st = statSync4(path);
   if ((st.mode & 18) !== 0) throw new Error(`${what} is writable by other users: refused (${path}). Run chmod 600 on it.`);
   if (typeof process.getuid === "function" && st.uid !== process.getuid()) throw new Error(`${what} belongs to another user: refused (${path}).`);
 }
@@ -37722,11 +37809,11 @@ function assertOwnFile(path, what) {
 var REDACTED2 = "[masked]";
 var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function defaultGatesDir() {
-  return join7(homedir3(), ".proofbench", "gates");
+  return join8(homedir4(), ".proofbench", "gates");
 }
 function fileFor(id, root) {
   if (!UUID_RE.test(id)) throw new Error(`Invalid gate id: ${JSON.stringify(id)}`);
-  return join7(root, `${id}.json`);
+  return join8(root, `${id}.json`);
 }
 var sealed = /* @__PURE__ */ new Map();
 var fingerprint = (text) => createHash3("sha256").update(text).digest("hex");
@@ -37804,14 +37891,14 @@ function hashUntracked(paths, read) {
   return hash2.digest("hex");
 }
 function readUntracked(repo, path) {
-  const full = join7(repo, path);
-  const st = lstatSync4(full, { throwIfNoEntry: false });
+  const full = join8(repo, path);
+  const st = lstatSync5(full, { throwIfNoEntry: false });
   if (st?.isSymbolicLink()) return Buffer.from(readlinkSync2(full));
   return st?.isFile() ? readFileSync3(full) : Buffer.alloc(0);
 }
 function expandNested(repo, path) {
   if (!path.endsWith("/")) return [path];
-  return readdirSync2(join7(repo, path), { withFileTypes: true }).filter((d) => d.name !== ".git").flatMap((d) => expandNested(repo, `${path}${d.name}${d.isDirectory() ? "/" : ""}`));
+  return readdirSync2(join8(repo, path), { withFileTypes: true }).filter((d) => d.name !== ".git").flatMap((d) => expandNested(repo, `${path}${d.name}${d.isDirectory() ? "/" : ""}`));
 }
 async function submoduleState(repo) {
   const links = (await gitOut(repo, ["ls-files", "-s", "-z"])).split("\0").filter((e) => e.startsWith("160000 "));
@@ -37819,10 +37906,10 @@ async function submoduleState(repo) {
   const files = [];
   for (const link of links) {
     const path = link.slice(link.indexOf("	") + 1);
-    const dir = join7(repo, path);
+    const dir = join8(repo, path);
     parts.push(link);
-    if (lstatSync4(dir, { throwIfNoEntry: false })?.isDirectory()) files.push(...expandNested(repo, `${path}/`));
-    if (!lstatSync4(join7(dir, ".git"), { throwIfNoEntry: false })) continue;
+    if (lstatSync5(dir, { throwIfNoEntry: false })?.isDirectory()) files.push(...expandNested(repo, `${path}/`));
+    if (!lstatSync5(join8(dir, ".git"), { throwIfNoEntry: false })) continue;
     parts.push((await gitOut(dir, ["rev-parse", "HEAD"])).trim());
   }
   return { state: parts.join("\0"), files };
@@ -37889,6 +37976,8 @@ async function startGate(input2, root) {
   if (authorizedBy && (authorizedBy.split(/\s+/).length < 3 || /^(non|no|n)\b/i.test(authorizedBy))) {
     throw new Error("authorizedBy refused: expected a sentence from the user granting authorization, not a single word");
   }
+  const sandbox = sandboxFor(input2.sandbox);
+  if (sandbox) assertSandboxAvailable();
   const gate = {
     id: randomUUID(),
     workflow: input2.workflow,
@@ -37899,6 +37988,7 @@ async function startGate(input2, root) {
     ...input2.lintMarker === void 0 ? {} : { lintMarker: input2.lintMarker },
     // Network tests: the hosts are read now and sealed with the gate, so that a later edit of config.json does not count.
     ...authorizedBy ? { authorizedBy, stagingHosts: input2.readStagingHosts?.(repo) ?? [] } : {},
+    ...input2.sandbox && sandbox ? { sandbox } : {},
     notes: {},
     proofs: [],
     httpCount: 0,
@@ -37909,12 +37999,25 @@ async function startGate(input2, root) {
   saveGate(gate, root);
   const steps = CHECKLISTS[gate.workflow];
   const missingCommands = [...new Set(steps.filter((s) => s.command && s.required && !commandFor(gate, s)).map((s) => s.command))];
-  return { gateId: gate.id, workflow: gate.workflow, repo, sha: gate.sha, steps, missingCommands, recentGates, ...gate.stagingHosts ? { stagingHosts: gate.stagingHosts } : {} };
+  return {
+    gateId: gate.id,
+    workflow: gate.workflow,
+    repo,
+    sha: gate.sha,
+    steps,
+    missingCommands,
+    recentGates,
+    ...gate.stagingHosts ? { stagingHosts: gate.stagingHosts } : {},
+    sandbox: sandbox ?? "off: the commands run with your rights, your files and the network"
+  };
+}
+function sandboxOf(gate) {
+  return gate.sandbox ?? sandboxFor(void 0);
 }
 var running = /* @__PURE__ */ new Set();
 function lockRun(gitDir) {
-  const key = realpathSync3(gitDir);
-  const file2 = join7(gitDir, "proofbench-run");
+  const key = realpathSync4(gitDir);
+  const file2 = join8(gitDir, "proofbench-run");
   const busy = (who) => new Error(`Another run is in progress in this repository (${who}): run one step at a time. If no run is in progress, delete ${file2}.`);
   if (running.has(key)) throw busy("in this server");
   for (let attempt = 0; ; attempt++) {
@@ -37956,7 +38059,7 @@ async function runStep(gate, stepId, timeoutMs2 = DEFAULT_TIMEOUT_MS2) {
   refuseLateBefore(gate, step, state);
   checkCommand(command2, gate.repo);
   guard("workflow-gate", "gate_run", { gateId: gate.id, step: step.id, repo: gate.repo, command: maskArgv(command2) });
-  const release = lockRun(resolve4(gate.repo, (await gitOut(gate.repo, ["rev-parse", "--git-common-dir"])).trim()));
+  const release = lockRun(resolve5(gate.repo, (await gitOut(gate.repo, ["rev-parse", "--git-common-dir"])).trim()));
   let control;
   try {
     control = await readControl(gate.repo);
@@ -37968,7 +38071,7 @@ async function runStep(gate, stepId, timeoutMs2 = DEFAULT_TIMEOUT_MS2) {
   let r;
   let gitControlRestored;
   try {
-    r = await runCommand(command2, gate.repo, timeoutMs2);
+    r = await runCommand(command2, gate.repo, timeoutMs2, sandboxOf(gate));
   } finally {
     try {
       gitControlRestored = await restoreControl(control);
@@ -37989,6 +38092,7 @@ ${r.stderr}`;
     ...tests ? { tests } : {}
   });
   return {
+    sandboxed: sandboxOf(gate) !== void 0,
     step: step.id,
     exitCode: proof.exitCode,
     ok: meets(step, proof),
@@ -38014,7 +38118,7 @@ function noteStep(gate, stepId, input2) {
   if ((file2 !== void 0 || sha256 !== void 0) && !step.evidence) throw new Error(`Step takes no examined file: ${step.id}`);
   if (file2 !== void 0 || sha256 !== void 0) {
     if (file2 === void 0 || sha256 === void 0) throw new Error("examinedFile and examinedSha256 go together");
-    if (!lstatSync4(file2, { throwIfNoEntry: false })?.isFile()) throw new Error(`Examined file missing: ${file2}`);
+    if (!lstatSync5(file2, { throwIfNoEntry: false })?.isFile()) throw new Error(`Examined file missing: ${file2}`);
     if (sha256Of(file2) !== sha256.toLowerCase()) throw new Error(`Hash differs from the file's: ${file2}`);
     gate.examined = { ...gate.examined, [step.id]: { file: file2, sha256: sha256.toLowerCase() } };
   }
@@ -38024,7 +38128,7 @@ function evidenceGap(gate, step) {
   if (!step.evidence) return null;
   const seen = gate.examined?.[step.id];
   if (!seen) return "note without an examined file";
-  if (!lstatSync4(seen.file, { throwIfNoEntry: false })?.isFile()) return `examined file gone: ${seen.file}`;
+  if (!lstatSync5(seen.file, { throwIfNoEntry: false })?.isFile()) return `examined file gone: ${seen.file}`;
   return sha256Of(seen.file) === seen.sha256 ? null : `examined file changed: ${seen.file}`;
 }
 function isFinal(proof, state) {
@@ -38073,8 +38177,8 @@ async function fixGone(repo, fix, testFile, sha) {
   return others.length === 0 ? null : `commits after the fix outside the tests: ${others.slice(0, 5).join(", ")}`;
 }
 function commandFiles(gate) {
-  const paths = Object.values(gate.commands).flat().map((arg) => relative3(gate.repo, resolve4(gate.repo, arg)).split(sep).join("/"));
-  return new Set(paths.filter((p) => p !== "" && !p.startsWith("..") && !isAbsolute4(p)));
+  const paths = Object.values(gate.commands).flat().map((arg) => relative3(gate.repo, resolve5(gate.repo, arg)).split(sep2).join("/"));
+  return new Set(paths.filter((p) => p !== "" && !p.startsWith("..") && !isAbsolute5(p)));
 }
 async function onlyAdditions(repo, sha, path) {
   const args = ["diff", "--numstat", "--no-ext-diff", "--no-textconv", sha, "--", `:(literal)${path}`];
@@ -38100,7 +38204,7 @@ async function controlChanges(gate, base, proofs, state, ev) {
     if (before[path] !== hash2) changes.push([path in before ? "M" : "A", path]);
   }
   for (const path of Object.keys(before)) {
-    if (!(path in state.untracked) && !lstatSync4(join7(repo, path), { throwIfNoEntry: false })) changes.push(["D", path]);
+    if (!(path in state.untracked) && !lstatSync5(join8(repo, path), { throwIfNoEntry: false })) changes.push(["D", path]);
   }
   for (const change of changes) {
     const [status, path] = change;
@@ -38214,9 +38318,9 @@ async function statusOf(gate) {
 }
 
 // mcp/workflow-gate/src/network.ts
-import { readFileSync as readFileSync4, realpathSync as realpathSync4 } from "node:fs";
-import { homedir as homedir4 } from "node:os";
-import { join as join8, resolve as resolve5 } from "node:path";
+import { readFileSync as readFileSync4, realpathSync as realpathSync5 } from "node:fs";
+import { homedir as homedir5 } from "node:os";
+import { join as join9, resolve as resolve6 } from "node:path";
 var MAX_REQUESTS = 200;
 var MIN_INTERVAL_MS = 1e3;
 var REQUEST_TIMEOUT_MS = 3e4;
@@ -38227,12 +38331,12 @@ var FORM_RE = /^[^\s=&]+=[^\s]*$/;
 var METHOD_OVERRIDE_RE = /^x-(http-)?method(-override)?$/i;
 var LOCAL_HOSTS = /* @__PURE__ */ new Set(["localhost", "127.0.0.1", "[::1]"]);
 function defaultConfigPath() {
-  return join8(homedir4(), ".proofbench", "config.json");
+  return join9(homedir5(), ".proofbench", "config.json");
 }
 function repoKey(path) {
-  let abs = resolve5(path);
+  let abs = resolve6(path);
   try {
-    abs = realpathSync4.native(abs);
+    abs = realpathSync5.native(abs);
   } catch {
   }
   const out = abs.split("\\").join("/").replace(/\/+$/, "");
@@ -38352,8 +38456,8 @@ ${body}`,
 
 // mcp/workflow-gate/src/report.ts
 import { randomUUID as randomUUID2 } from "node:crypto";
-import { appendFileSync as appendFileSync2, lstatSync as lstatSync5, mkdirSync as mkdirSync4, readFileSync as readFileSync5, renameSync as renameSync3, writeFileSync as writeFileSync3 } from "node:fs";
-import { dirname as dirname4, join as join9, resolve as resolve6 } from "node:path";
+import { appendFileSync as appendFileSync2, lstatSync as lstatSync6, mkdirSync as mkdirSync4, readFileSync as readFileSync5, renameSync as renameSync3, writeFileSync as writeFileSync3 } from "node:fs";
+import { dirname as dirname4, join as join10, resolve as resolve7 } from "node:path";
 var EXCLUDE_ENTRY = ".proofbench/";
 var NONE_FOUND = "no flaw found by these tests";
 function escapeMarkdown(text) {
@@ -38362,15 +38466,15 @@ function escapeMarkdown(text) {
 function checkReportsDir(repo) {
   let current = repo;
   for (const part of [".proofbench", "reports"]) {
-    current = join9(current, part);
-    const st = lstatSync5(current, { throwIfNoEntry: false });
+    current = join10(current, part);
+    const st = lstatSync6(current, { throwIfNoEntry: false });
     if (st && (st.isSymbolicLink() || !st.isDirectory())) throw new Error(`Report refused: ${current} is a link, or not a folder`);
   }
 }
 async function excludeProofbench(repo) {
   const r = await git(repo, ["rev-parse", "--git-path", "info/exclude"]);
   if (r.code !== 0) throw new Error(`Exclude file not found: ${r.stderr.trim()}`);
-  const file2 = resolve6(repo, r.stdout.trim());
+  const file2 = resolve7(repo, r.stdout.trim());
   let text = "";
   try {
     text = readFileSync5(file2, "utf8");
@@ -38466,10 +38570,10 @@ async function closeGate(gate, gatesDir) {
   const findings = findingsOf(gate);
   const conclusion = conclusionOf(gate, steps, findings);
   const data = { sha: state.sha, score, missing, warnings, others, steps, findings, conclusion };
-  const dir = join9(gate.repo, ".proofbench", "reports");
+  const dir = join10(gate.repo, ".proofbench", "reports");
   mkdirSync4(dir, { recursive: true });
-  const reportPath = join9(dir, `gate-${gate.id}.md`);
-  const jsonPath = join9(dir, `gate-${gate.id}.json`);
+  const reportPath = join10(dir, `gate-${gate.id}.md`);
+  const jsonPath = join10(dir, `gate-${gate.id}.json`);
   writeAtomic(reportPath, redact(renderReport(gate, data)));
   writeAtomic(jsonPath, redact(JSON.stringify({ gateId: gate.id, workflow: gate.workflow, repo: gate.repo, authorizedBy: gate.authorizedBy, proofs: gate.proofs, ...data }, null, 2)));
   return { gateId: gate.id, score, max: 10, missing, warnings, others, conclusion, findings: findings.length, reportPath, jsonPath };
@@ -38477,28 +38581,28 @@ async function closeGate(gate, gatesDir) {
 
 // mcp/workflow-gate/src/revert.ts
 import { randomUUID as randomUUID3 } from "node:crypto";
-import { constants, copyFileSync, cpSync, lstatSync as lstatSync6, mkdirSync as mkdirSync5, rmdirSync, rmSync as rmSync3 } from "node:fs";
-import { homedir as homedir5 } from "node:os";
-import { dirname as dirname5, join as join10 } from "node:path";
+import { constants, copyFileSync, cpSync, lstatSync as lstatSync7, mkdirSync as mkdirSync5, rmdirSync, rmSync as rmSync3 } from "node:fs";
+import { homedir as homedir6 } from "node:os";
+import { dirname as dirname5, join as join11 } from "node:path";
 function defaultWorktreesDir() {
-  return join10(homedir5(), ".proofbench", "gate-worktrees");
+  return join11(homedir6(), ".proofbench", "gate-worktrees");
 }
 function checkNoLink(root, path) {
   let current = root;
   for (const part of path.split("/")) {
-    current = join10(current, part);
-    if (lstatSync6(current, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`copyFiles refused, symlink: ${JSON.stringify(path)}`);
+    current = join11(current, part);
+    if (lstatSync7(current, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`copyFiles refused, symlink: ${JSON.stringify(path)}`);
   }
 }
 function copyInto(repo, copy, files, dirs) {
   for (const dir of dirs) {
     checkNoLink(copy, dir);
-    cpSync(join10(repo, dir), join10(copy, dir), { recursive: true, verbatimSymlinks: true, errorOnExist: true, force: false });
+    cpSync(join11(repo, dir), join11(copy, dir), { recursive: true, verbatimSymlinks: true, errorOnExist: true, force: false });
   }
   for (const file2 of files) {
     checkNoLink(copy, file2);
-    mkdirSync5(dirname5(join10(copy, file2)), { recursive: true });
-    copyFileSync(join10(repo, file2), join10(copy, file2), constants.COPYFILE_EXCL);
+    mkdirSync5(dirname5(join11(copy, file2)), { recursive: true });
+    copyFileSync(join11(repo, file2), join11(copy, file2), constants.COPYFILE_EXCL);
   }
 }
 async function commitOf(repo, ref) {
@@ -38518,12 +38622,12 @@ async function revertFails(gate, input2, timeoutMs2 = DEFAULT_TIMEOUT_MS2, baseD
   const copyFiles = input2.copyFiles.map((f) => checkRelative(f, "copyFiles"));
   for (const file2 of copyFiles) {
     checkNoLink(gate.repo, file2);
-    if (!lstatSync6(join10(gate.repo, file2), { throwIfNoEntry: false })?.isFile()) throw new Error(`copyFiles: file missing: ${JSON.stringify(file2)}`);
+    if (!lstatSync7(join11(gate.repo, file2), { throwIfNoEntry: false })?.isFile()) throw new Error(`copyFiles: file missing: ${JSON.stringify(file2)}`);
   }
   const copyDirs = input2.copyDirs.map((d) => checkRelative(d, "copyDirs"));
   for (const dir of copyDirs) {
     checkNoLink(gate.repo, dir);
-    if (!lstatSync6(join10(gate.repo, dir), { throwIfNoEntry: false })?.isDirectory()) throw new Error(`copyDirs: folder missing: ${JSON.stringify(dir)}`);
+    if (!lstatSync7(join11(gate.repo, dir), { throwIfNoEntry: false })?.isDirectory()) throw new Error(`copyDirs: folder missing: ${JSON.stringify(dir)}`);
   }
   const fix = await commitOf(gate.repo, input2.fixCommit);
   const parent = await commitOf(gate.repo, `${fix}^1`);
@@ -38535,10 +38639,10 @@ async function revertFails(gate, input2, timeoutMs2 = DEFAULT_TIMEOUT_MS2, baseD
   const gone = await fixGone(gate.repo, fix, testFile, state.sha);
   if (gone) throw new Error(`Fix missing from HEAD: ${gone}`);
   guard("workflow-gate", "revert_fails", { gateId: gate.id, repo: gate.repo, fix, testFile, command: maskArgv(command2) });
-  const parentDir = join10(baseDir, gate.id.slice(0, 8));
-  const copy = join10(parentDir, randomUUID3().slice(0, 8));
+  const parentDir = join11(baseDir, gate.id.slice(0, 8));
+  const copy = join11(parentDir, randomUUID3().slice(0, 8));
   mkdirSync5(parentDir, { recursive: true });
-  const run2 = () => runCommand(command2, copy, timeoutMs2);
+  const run2 = () => runCommand(command2, copy, timeoutMs2, sandboxOf(gate));
   try {
     await isolatedCopy(gate.repo, copy, parent, git);
     await gitOut(copy, ["checkout", "--quiet", fix, "--", `:(literal)${testFile}`]);
@@ -38588,8 +38692,8 @@ ${reverted.stderr}`),
 
 // mcp/workflow-gate/src/scan.ts
 import { createHash as createHash4 } from "node:crypto";
-import { lstatSync as lstatSync7, readdirSync as readdirSync3, readFileSync as readFileSync6 } from "node:fs";
-import { join as join11 } from "node:path";
+import { lstatSync as lstatSync8, readdirSync as readdirSync3, readFileSync as readFileSync6 } from "node:fs";
+import { join as join12 } from "node:path";
 var MAX_FINDINGS = 200;
 var MAX_UNTRACKED_BYTES = 5 * 1024 * 1024;
 var SKIPPED_MANIFEST_RE = /(^|\/)src\/(debug|test|androidTest)\//;
@@ -38677,8 +38781,8 @@ async function scanUntracked(gate, found) {
   for (const file2 of files) {
     const where = { source: "untracked", file: file2, commit: "untracked" };
     found.addName(where);
-    const full = join11(gate.repo, file2);
-    const st = lstatSync7(full, { throwIfNoEntry: false });
+    const full = join12(gate.repo, file2);
+    const st = lstatSync8(full, { throwIfNoEntry: false });
     if (!st?.isFile() || st.size > MAX_UNTRACKED_BYTES) continue;
     const bytes = readFileSync6(full);
     if (bytes.includes(0)) continue;
@@ -38761,7 +38865,7 @@ function looksAndroid(dir) {
     } else if (entry.isSymbolicLink()) {
       continue;
     }
-    const full = join11(dir, entry.name);
+    const full = join12(dir, entry.name);
     if (entry.isDirectory()) {
       if (entry.name !== ".git" && looksAndroid(full)) return true;
     } else if (entry.name === "AndroidManifest.xml") {
@@ -38777,8 +38881,8 @@ async function scanManifest(gate) {
   const state = await repoState(gate.repo, gate.watchIgnored);
   const listed = (await gitOut(gate.repo, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"])).split("\0").filter((p) => p === "AndroidManifest.xml" || p.endsWith("/AndroidManifest.xml"));
   const skipped = listed.filter((p) => SKIPPED_MANIFEST_RE.test(p));
-  const read = listed.filter((p) => !SKIPPED_MANIFEST_RE.test(p) && lstatSync7(join11(gate.repo, p), { throwIfNoEntry: false })?.isFile());
-  const findings = read.flatMap((p) => auditManifest(readFileSync6(join11(gate.repo, p), "utf8"), p));
+  const read = listed.filter((p) => !SKIPPED_MANIFEST_RE.test(p) && lstatSync8(join12(gate.repo, p), { throwIfNoEntry: false })?.isFile());
+  const findings = read.flatMap((p) => auditManifest(readFileSync6(join12(gate.repo, p), "utf8"), p));
   const exitCode = read.length === 0 ? 2 : findings.length > 0 ? 1 : 0;
   const proof = addProof(gate, step, state, { command: ["scan AndroidManifest.xml"], exitCode, output: `${read.length} manifest(s) read`, findings, ...read.length === 0 && listed.length === 0 && !looksAndroid(gate.repo) ? { notApplicable: true } : {} });
   return { step: step.id, exitCode, ok: meets(step, proof), read, skipped, findings };
@@ -38794,7 +38898,7 @@ var command = external_exports.array(external_exports.string().min(1)).min(1);
 var timeoutMs = external_exports.number().int().positive().max(6 * 36e5).optional();
 function createServer(deps = {}) {
   const { gatesDir, worktreesDir, configPath } = deps;
-  const server = new McpServer({ name: "workflow-gate", version: "0.6.1" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "workflow-gate", version: "0.7.0" }, { instructions: INSTRUCTIONS });
   const queues = /* @__PURE__ */ new Map();
   const limiter = createLimiter();
   function onGate(id, work) {
@@ -38827,7 +38931,7 @@ function createServer(deps = {}) {
   }
   tool(
     "gate_start",
-    "Opens a gate: workflow, repo, commands as arrays. Only these commands will run. authorizedBy (written text) is required for any network test; the staging hosts of ~/.proofbench/config.json are then read once, listed in the result and frozen for the gate.",
+    "Opens a gate: workflow, repo, commands as arrays. Only these commands will run. authorizedBy (written text) is required for any network test; the staging hosts of ~/.proofbench/config.json are then read once, listed in the result and frozen for the gate. sandbox (or PROOFBENCH_SANDBOX=1): every command runs in bubblewrap, Linux only, refused here if bubblewrap is missing. Not for running anything yet, nor with a command the user has not seen in the approval prompt.",
     SENSITIVE,
     external_exports.strictObject({
       workflow: external_exports.enum(["security-audit", "clean-up", "build-feature", "fix-bug"]),
@@ -38841,7 +38945,11 @@ function createServer(deps = {}) {
       }),
       lintMarker: external_exports.string().min(1).optional(),
       watchIgnored: external_exports.array(external_exports.string()).optional(),
-      authorizedBy: external_exports.string().optional()
+      authorizedBy: external_exports.string().optional(),
+      sandbox: external_exports.strictObject({
+        network: external_exports.boolean().optional().describe("true lets the commands reach the network (dependency downloads); off by default"),
+        writable: external_exports.array(external_exports.string().min(1)).max(10).optional().describe("Absolute folders the commands may write besides the repository, e.g. ~/.gradle; never the home folder or a credential folder")
+      }).optional().describe("Runs every command of this gate in a bubblewrap sandbox (Linux): system read-only, credentials hidden, network off unless network is true")
     }),
     ({ commands, ...rest }) => startGate(
       {
@@ -38854,7 +38962,7 @@ function createServer(deps = {}) {
   );
   tool(
     "gate_run",
-    "Runs the step's command, without a shell, and records the proof. Default timeout: 30 minutes. The revert_fails step requires fixCommit and testFile: it replays the test in a copy, at the fix's parent, without touching the checkout. copyFiles and copyDirs: untracked files and folders that are needed, relative to the repo.",
+    "Runs the step's command, without a shell, and records the proof. Default timeout: 30 minutes. The revert_fails step requires fixCommit and testFile: it replays the test in a copy, at the fix's parent, without touching the checkout. copyFiles and copyDirs: untracked files and folders that are needed, relative to the repo. Not for a command outside the gate: it runs with the user's rights, in the repository itself except revert_fails.",
     SENSITIVE,
     external_exports.strictObject({ gateId, step: external_exports.string().min(1), timeoutMs, fixCommit: external_exports.string().min(1).optional(), testFile: external_exports.string().min(1).optional(), copyFiles: external_exports.array(external_exports.string()).optional(), copyDirs: external_exports.array(external_exports.string()).optional() }),
     ({ gateId: id, step, timeoutMs: limit, fixCommit, testFile, copyFiles, copyDirs }) => onGate(id, async (gate) => {
@@ -38868,7 +38976,7 @@ function createServer(deps = {}) {
   );
   tool(
     "gate_note",
-    "Records the note for a judged step. A note never counts as proof. release_apk requires examinedFile and examinedSha256.",
+    "Records the note for a judged step. A note never counts as proof. release_apk requires examinedFile and examinedSha256. Not a substitute for a run step: a note never raises the score.",
     RECORDS,
     external_exports.strictObject({ gateId, step: external_exports.string().min(1), note: external_exports.string().min(1), examinedFile: external_exports.string().min(1).optional(), examinedSha256: external_exports.string().min(1).optional() }),
     ({ gateId: id, step, ...input2 }) => onGate(id, async (gate) => {
@@ -38876,17 +38984,17 @@ function createServer(deps = {}) {
       return { ok: true, step };
     })
   );
-  tool("gate_status", "Says what is proved and what is missing, on the repo's current state.", READS, external_exports.strictObject({ gateId }), ({ gateId: id }) => statusOf(loadGate(id, gatesDir)));
+  tool("gate_status", "Says what is proved and what is missing, on the repo's current state. Not the score: gate_close computes it.", READS, external_exports.strictObject({ gateId }), ({ gateId: id }) => statusOf(loadGate(id, gatesDir)));
   tool(
     "gate_close",
-    "Computes the score and writes the report to .proofbench/reports. The score is never an input.",
+    "Computes the score and writes the report to .proofbench/reports. The score is never an input. Not for announcing a score before calling it, nor for correcting it.",
     SENSITIVE,
     external_exports.strictObject({ gateId }),
     ({ gateId: id }) => onGate(id, (gate) => closeGate(gate, gatesDir))
   );
   tool(
     "gate_http",
-    "One GET or POST request to a staging host frozen at gate_start, never production, without following redirects, one per second, 200 per gate.",
+    "One GET or POST request to a staging host frozen at gate_start, never production, without following redirects, one per second, 200 per gate. Not for production, a host absent from config.json, or a request that deletes or changes someone else's data.",
     SENSITIVE,
     external_exports.strictObject({
       gateId,
@@ -38900,14 +39008,14 @@ function createServer(deps = {}) {
   );
   tool(
     "gate_scan_secrets",
-    "Looks for keys at HEAD and in the whole history. Shows file, commit and masked value, never the secret.",
+    "Looks for keys at HEAD and in the whole history. Shows file, commit and masked value, never the secret. Not for showing or testing a secret found: report it, the user revokes it.",
     RECORDS,
     external_exports.strictObject({ gateId, timeoutMs }),
     ({ gateId: id, timeoutMs: limit }) => onGate(id, (gate) => scanSecrets(gate, limit))
   );
   tool(
     "gate_scan_manifest",
-    "Reads the AndroidManifest.xml files: allowBackup, debuggable, components exported without permission, cleartext HTTP. Code 0 with no finding, 1 with findings, 2 if no manifest is read.",
+    "Reads the AndroidManifest.xml files: allowBackup, debuggable, components exported without permission, cleartext HTTP. Code 0 with no finding, 1 with findings, 2 if no manifest is read. Not a verdict on exported components: some are exported on purpose, the user says which.",
     RECORDS,
     external_exports.strictObject({ gateId }),
     ({ gateId: id }) => onGate(id, scanManifest)
@@ -38918,7 +39026,7 @@ function isEntryPoint() {
   const entry = process.argv[1];
   if (!entry) return false;
   try {
-    return realpathSync5(entry) === realpathSync5(fileURLToPath(import.meta.url));
+    return realpathSync6(entry) === realpathSync6(fileURLToPath(import.meta.url));
   } catch {
     return false;
   }

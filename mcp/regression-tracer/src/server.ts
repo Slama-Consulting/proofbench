@@ -118,7 +118,7 @@ function evidenceSince(inv: Investigation, before: number) {
 export function createServer(deps: ServerDeps = {}): McpServer {
   const { root, worktreesDir, ...linkDeps } = deps;
   const { configPath } = deps;
-  const server = new McpServer({ name: "regression-tracer", version: "0.6.1" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "regression-tracer", version: "0.7.0" }, { instructions: INSTRUCTIONS });
   const queues = new Map<string, Promise<unknown>>();
   const copyOf = (inv: Investigation, path: string) => snapshotOf(inv, path, worktreesDir);
 
@@ -224,7 +224,7 @@ export function createServer(deps: ServerDeps = {}): McpServer {
 
   tool(
     "resolve_repo",
-    "Detects a repository's platform and what is available. Without investigationId, opens an investigation and returns its identifier, required by all the other tools. With investigationId, adds a repository to the investigation.",
+    "Detects a repository's platform and what is available. Without investigationId, opens an investigation and returns its identifier, required by all the other tools. With investigationId, adds a repository to the investigation. Not for reading a ticket (ticket-reader), nor for a repository the user did not name.",
     READS,
     z.strictObject({ path: id, investigationId: investigationId.optional() }),
     async ({ path, investigationId: known }) => {
@@ -236,7 +236,7 @@ export function createServer(deps: ServerDeps = {}): McpServer {
 
   investigationTool(
     "locate_version",
-    "Looks up the installed version in a bugreport or in logs and links it to a tag. Without an exact version, the investigation is marked \"started from logs\" and latestTag gives the latest tag, the one check_fix reads. Read needsInput.",
+    "Looks up the installed version in a bugreport or in logs and links it to a tag. Without an exact version, the investigation is marked \"started from logs\" and latestTag gives the latest tag, the one check_fix reads. Read needsInput. Not for finding the commit that broke something: that is bisect_start or bisect_auto.",
     READS,
     z.strictObject({ ...inRepo, logPath: id, packageName: z.string().optional() }),
     (inv, { repoId, logPath, packageName }) => locateVersion(inv, repoId, logPath, packageName),
@@ -244,7 +244,7 @@ export function createServer(deps: ServerDeps = {}): McpServer {
 
   investigationTool(
     "open_snapshot",
-    "Creates an isolated working copy of a reference, outside the user's repository. copyFiles: untracked files needed for the build, relative to the repository.",
+    "Creates an isolated working copy of a reference, outside the user's repository. copyFiles: untracked files needed for the build, relative to the repository. Not for building in the user's checkout: what runs goes in this copy.",
     ADDS,
     z.strictObject({ ...inRepo, ref: id, copyFiles: z.array(z.string()).optional() }),
     (inv, { repoId, ref, copyFiles }) => openSnapshot(inv, repoId, ref, copyFiles, worktreesDir),
@@ -252,7 +252,7 @@ export function createServer(deps: ServerDeps = {}): McpServer {
 
   investigationTool(
     "locate_code",
-    "Finds the code from a trace (trace, with mappingPath if it is obfuscated) or from the log text (logText). Read needsInput. With mappingPath, runs the retrace program of ~/.proofbench/config.json or PATH, without the server's tokens.",
+    "Finds the code from a trace (trace, with mappingPath if it is obfuscated) or from the log text (logText). Read needsInput. With mappingPath, runs the retrace program of ~/.proofbench/config.json or PATH, without the server's tokens. Not for a bug with neither trace nor log text: ask the user how it reproduces.",
     ADDS,
     z.strictObject({
       ...inSnapshot,
@@ -266,7 +266,7 @@ export function createServer(deps: ServerDeps = {}): McpServer {
 
   investigationTool(
     "trace_origin",
-    "Commits that touched a range of lines: ranked candidates, never a culprit.",
+    "Commits that touched a range of lines: ranked candidates, never a culprit. Not proof of a culprit: only a bisect or a test says which commit broke it.",
     READS,
     z.strictObject({ ...inSnapshot, file: id, startLine: z.number().int().positive(), endLine: z.number().int().positive() }),
     (inv, { snapshotPath, file, startLine, endLine }) => traceOrigin(inv, copyOf(inv, snapshotPath), file, startLine, endLine),
@@ -274,7 +274,7 @@ export function createServer(deps: ServerDeps = {}): McpServer {
 
   investigationTool(
     "classify_change",
-    "Returns the file before and after a commit, to judge whether it changes behaviour.",
+    "Returns the file before and after a commit, to judge whether it changes behaviour. Not a verdict: the judgement goes to record_classification.",
     READS,
     z.strictObject({ ...inSnapshot, sha: id, file: id }),
     (inv, { snapshotPath, sha, file }) => classifyChange(inv, copyOf(inv, snapshotPath), sha, file),
@@ -282,7 +282,7 @@ export function createServer(deps: ServerDeps = {}): McpServer {
 
   investigationTool(
     "record_classification",
-    "Records the judgement on a commit: behaviour change, or cosmetic. Full sha.",
+    "Records the judgement on a commit: behaviour change, or cosmetic. Full sha. Not for a commit not read with classify_change.",
     ADDS,
     z.strictObject({ ...inInvestigation, sha: id, kind: z.enum(["behavior", "cosmetic"]), reason: z.string() }),
     (inv, { sha, kind, reason }) => recordClassification(inv, sha, kind, reason),
@@ -290,7 +290,7 @@ export function createServer(deps: ServerDeps = {}): McpServer {
 
   citingTool(
     "bisect_start",
-    "Starts an assisted bisect in a copy: returns the commit to test. Replaces the culprit of a previous bisect. scenario: how the bug reproduces, noted on each answer. reuseAnswers: true reuses, without asking again, any answer attested for that same scenario, after the user's last \"no\" to the intermittency question; a culprit found this way stays pending (pendingCulprit) until bisect_confirm.",
+    "Starts an assisted bisect in a copy: returns the commit to test. Replaces the culprit of a previous bisect. scenario: how the bug reproduces, noted on each answer. reuseAnswers: true reuses, without asking again, any answer attested for that same scenario, after the user's last \"no\" to the intermittency question; a culprit found this way stays pending (pendingCulprit) until bisect_confirm. Not for a bug a command can reproduce on its own: bisect_auto, if the user gives that command.",
     ERASES,
     z.strictObject({ ...inSnapshot, good: id, bad: id, scenario: z.string(), reuseAnswers: z.boolean() }),
     (inv, { snapshotPath, good, bad, scenario, reuseAnswers }) =>
@@ -299,7 +299,7 @@ export function createServer(deps: ServerDeps = {}): McpServer {
 
   citingTool(
     "bisect_answer",
-    "Records the result the user observed on the commit under test: evidence that is only as good as their word. expectedSha: the testSha shown. The following commits already attested are reused as in bisect_start.",
+    "Records the result the user observed on the commit under test: evidence that is only as good as their word. expectedSha: the testSha shown. The following commits already attested are reused as in bisect_start. Not for an answer the user did not give: never guess good or bad.",
     ERASES,
     z.strictObject({ ...inSnapshot, answer: z.enum(["good", "bad", "skip"]), expectedSha: id }),
     (inv, { snapshotPath, answer, expectedSha }) =>
@@ -308,7 +308,7 @@ export function createServer(deps: ServerDeps = {}): McpServer {
 
   citingTool(
     "bisect_confirm",
-    "Writes the culprit held pending by a reuse of answers (pendingCulprit), without rebuilding anything: evidence that is only as good as the user's word, to be called only after showing them reusedAnswers. expectedCulprit: the pendingCulprit shown.",
+    "Writes the culprit held pending by a reuse of answers (pendingCulprit), without rebuilding anything: evidence that is only as good as the user's word, to be called only after showing them reusedAnswers. expectedCulprit: the pendingCulprit shown. Not before the user has seen reusedAnswers.",
     ERASES,
     z.strictObject({ ...inSnapshot, expectedCulprit: id }),
     (inv, { snapshotPath, expectedCulprit }) => bisectConfirm(inv, copyOf(inv, snapshotPath), expectedCulprit, worktreesDir),
@@ -316,7 +316,7 @@ export function createServer(deps: ServerDeps = {}): McpServer {
 
   citingTool(
     "bisect_abort",
-    "Abandons a bisect in progress without concluding anything. Removes the answers given to this bisect, which neither prove nor are reused any more; keepAnswers: true keeps them.",
+    "Abandons a bisect in progress without concluding anything. Removes the answers given to this bisect, which neither prove nor are reused any more; keepAnswers: true keeps them. Not for a bisect that found its culprit: submit_verdict closes the investigation.",
     ERASES,
     z.strictObject({ ...inSnapshot, keepAnswers: z.boolean().optional() }),
     (inv, { snapshotPath, keepAnswers }) => bisectAbort(inv, copyOf(inv, snapshotPath), worktreesDir, keepAnswers),
@@ -324,7 +324,7 @@ export function createServer(deps: ServerDeps = {}): McpServer {
 
   citingTool(
     "bisect_auto",
-    "Automatic bisect: runs the command on each commit in the copy, within the limit of budgetMs (at most 6 hours). Runs code from the repository with the user's rights and no sandbox, exactly as the array shows, without a shell unless the array names one. The copy is a separate clone: its git folder shares nothing with the user's but objects.",
+    "Automatic bisect: runs the command on each commit in the copy, within the limit of budgetMs (at most 6 hours). Runs code from the repository with the user's rights and no sandbox, unless sandbox is given or PROOFBENCH_SANDBOX=1 (bubblewrap, Linux only: without it nothing runs), exactly as the array shows, without a shell unless the array names one. The copy is a separate clone: its git folder shares nothing with the user's but objects. Not for a command the user has not given and read, nor for gradlew.bat on Windows: stay assisted.",
     { ...ERASES, openWorldHint: true },
     z.strictObject({
       ...inSnapshot,
@@ -333,14 +333,21 @@ export function createServer(deps: ServerDeps = {}): McpServer {
       command: z.array(z.string()).min(1),
       budgetMs: z.number().positive().max(MAX_AUTO_BUDGET_MS),
       expectedFailure: z.string().optional(),
+      sandbox: z
+        .strictObject({
+          network: z.boolean().optional().describe("true lets the command reach the network (dependency downloads); off by default"),
+          writable: z.array(z.string().min(1)).max(10).optional().describe("Absolute folders the command may write besides the copy, e.g. ~/.gradle; never the home folder or a credential folder"),
+        })
+        .optional()
+        .describe("Runs the command in a bubblewrap sandbox (Linux): system read-only, credentials hidden, network off unless network is true"),
     }),
-    (inv, { snapshotPath, good, bad, command, budgetMs, expectedFailure }) =>
-      bisectAuto(inv, copyOf(inv, snapshotPath), good, bad, command, budgetMs, expectedFailure, worktreesDir),
+    (inv, { snapshotPath, good, bad, command, budgetMs, expectedFailure, sandbox }) =>
+      bisectAuto(inv, copyOf(inv, snapshotPath), good, bad, command, budgetMs, expectedFailure, worktreesDir, sandbox),
   );
 
   investigationTool(
     "record_attestation",
-    "Records what the user asserts or observed: evidence that is only as good as their word. tested requires repoId, sha and outcome; asserted is a mere statement. intermittent: their answer to that question. scenario: how they reproduced the bug, without which this test is not reused in a bisect.",
+    "Records what the user asserts or observed: evidence that is only as good as their word. tested requires repoId, sha and outcome; asserted is a mere statement. intermittent: their answer to that question. scenario: how they reproduced the bug, without which this test is not reused in a bisect. Not for what the agent inferred: only the user's own words.",
     ADDS,
     z.strictObject({
       ...inInvestigation,
@@ -359,7 +366,7 @@ export function createServer(deps: ServerDeps = {}): McpServer {
 
   investigationTool(
     "link_change",
-    "Goes back from a commit to its MR and tickets, with the source of each link. A link is a lead, not a cause.",
+    "Goes back from a commit to its MR and tickets, with the source of each link. A link is a lead, not a cause. Not proof that the MR or ticket caused the bug.",
     READS_WITH_CREDENTIALS,
     z.strictObject({ ...inRepo, sha: id }),
     (inv, { repoId, sha }) => linkChange(inv, repoId, sha, linkDeps),
@@ -367,7 +374,7 @@ export function createServer(deps: ServerDeps = {}): McpServer {
 
   investigationTool(
     "fetch_refs",
-    "git fetch --all --tags on the user's repository: only updates its references.",
+    "git fetch --all --tags on the user's repository: only updates its references. Not for a repository whose own config names a program, a proxy, other certificates or a URL rewrite: it is refused, the user fetches.",
     { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     z.strictObject(inRepo),
     (inv, { repoId }) => fetchRefs(inv, repoId),
@@ -375,7 +382,7 @@ export function createServer(deps: ServerDeps = {}): McpServer {
 
   citingTool(
     "check_fix",
-    "Searches for the fix target by target: reading facts and coverage. Without targets: latest tag, default branch, release branches, open MRs.",
+    "Searches for the fix target by target: reading facts and coverage. Without targets: latest tag, default branch, release branches, open MRs. Not a judgement that a fix is right: it reports what each target contains.",
     READS_WITH_CREDENTIALS,
     z.strictObject({
       ...inRepo,
@@ -391,7 +398,7 @@ export function createServer(deps: ServerDeps = {}): McpServer {
 
   tool(
     "submit_verdict",
-    "Checks the verdict and writes the report to .proofbench/reports in the repository, then deletes the working copies. A refusal returns its codes in errors. Scores are computed by the server.",
+    "Checks the verdict and writes the report to .proofbench/reports in the repository, then deletes the working copies. A refusal returns its codes in errors. Scores are computed by the server. Not for a verdict without evidence from this investigation: a refusal lists its codes.",
     ERASES,
     z.strictObject({ ...inRepo, verdict }),
     async ({ investigationId: open, repoId, verdict: submitted }) => {
@@ -403,7 +410,7 @@ export function createServer(deps: ServerDeps = {}): McpServer {
 
   investigationTool(
     "record_feedback",
-    "Adds the user's feedback to the report: useful, dead_end or fixed.",
+    "Adds the user's feedback to the report: useful, dead_end or fixed. Not for the agent's opinion: only what the user says about the report.",
     ADDS,
     z.strictObject({ ...inInvestigation, reportPath: id, outcome: z.enum(["useful", "dead_end", "fixed"]), note: z.string().optional() }),
     async (inv, { reportPath, outcome, note }) => {

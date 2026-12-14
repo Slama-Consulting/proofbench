@@ -2,6 +2,7 @@ import { existsSync, lstatSync, realpathSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { findOnPath } from "./git.js";
 import { runProgram, type RunResult } from "./run.js";
+import type { Sandbox } from "./sandbox.js";
 import { isSecretEnv, redact } from "./secrets.js";
 
 export type { RunResult };
@@ -119,9 +120,9 @@ export function checkCommand(command: string[], root: string, allowMissing = fal
 }
 
 /** No shell. Never throws for a command failure; a refused .bat throws. See run.ts. */
-export function runCommand(command: string[], cwd: string, limitMs: number): Promise<RunResult> {
+export function runCommand(command: string[], cwd: string, limitMs: number, sandbox?: Sandbox): Promise<RunResult> {
   const { file, args, verbatim } = resolveCommand(command, cwd);
-  return runProgram(file, args, { cwd, env: commandEnv(), limitMs, verbatim });
+  return runProgram(file, args, { cwd, env: commandEnv(), limitMs, verbatim, sandbox });
 }
 
 /** Redact before cutting: a secret straddling the limit must not leak half of itself. The tail carries the failure. */

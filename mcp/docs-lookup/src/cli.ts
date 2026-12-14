@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { devNull, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { guard } from "./guard.js";
 import { InputError } from "./validate.js";
 
 /** System tools whose own help may be run. Nothing else, and never anything that lives inside a repository. */
@@ -156,6 +157,7 @@ export async function runCliHelp(req: CliRequest, runner: CliRunner = defaultRun
     file = process.execPath;
     fullArgv = [cli, ...argv];
   }
+  guard("docs-lookup", "cli_help", { tool, argv });
   const home = mkdtempSync(join(tmpdir(), "docs-cli-")); // mode 0700: private to this call
   let started: RunOutcome;
   try {

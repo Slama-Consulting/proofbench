@@ -3,6 +3,7 @@ import { accessSync, constants, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { tmpdir } from "node:os";
 import { delimiter, isAbsolute, join } from "node:path";
 import { ApkError } from "./errors.js";
+import { guard } from "./guard.js";
 
 /**
  * Optional bridge to a locally installed jadx (https://github.com/skylot/jadx), used to read one class as Java.
@@ -126,6 +127,12 @@ function javaFiles(root: string): string[] {
 const clean = (s: string): string => s.replace(/[^\x09\x0a\x20-\x7e]/g, "?").trim();
 
 export async function decompileClass(o: { executable: string; apkPath: string; className: string; maxChars: number; timeoutMs: number }): Promise<object> {
+  try {
+    guard("apk-inspector", "jadx", { program: o.executable, apk: o.apkPath, className: o.className });
+  } catch (e) {
+    // Only ApkError messages reach the caller: the stop message must.
+    throw new ApkError((e as Error).message);
+  }
   const tmp = mkdtempSync(join(tmpdir(), "apk-inspector-jadx-"));
   try {
     const dirs = Object.fromEntries(["out", "cache", "config", "tmp", "home"].map((d) => [d, join(tmp, d)]));

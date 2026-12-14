@@ -1,0 +1,98 @@
+// The optional sandbox for the tested code. The same file lives in workflow-gate and regression-tracer:
+// scripts/consistency.test.mjs fails if the two copies differ.
+import { existsSync, lstatSync, realpathSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { isAbsolute, join, resolve, sep } from "node:path";
+
+/** What the user approved: network or not, and folders outside the working directory the code may write. */
+export interface SandboxOptions {
+  network?: boolean | undefined;
+  writable?: string[] | undefined;
+}
+
+export interface Sandbox {
+  network: boolean;
+  /** Real paths, checked. */
+  writable: string[];
+}
+
+/** bubblewrap is looked for only here, never in PATH: a program planted earlier in PATH would be the sandbox. */
+export const BWRAP_PATHS: readonly string[] = ["/usr/bin/bwrap", "/bin/bwrap", "/usr/local/bin/bwrap"];
+
+/**
+ * Credentials hidden even though the rest of the home folder stays readable. Reading the rest is not the threat
+ * the sandbox removes: with the network off nothing read can leave, and nothing outside the working directory
+ * can be written. With the network on, these at least stay out of reach.
+ */
+const HIDDEN = [
+  ".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".config/gcloud", ".config/gh", ".config/glab-cli", ".proofbench",
+  ".claude", ".netrc", ".git-credentials", ".npmrc", ".pypirc", ".gradle/gradle.properties", ".m2/settings.xml", ".android/adbkey",
+];
+
+/** On with `PROOFBENCH_SANDBOX=1` for every run, or for one gate or bisect when its `sandbox` option is given. */
+export function sandboxFor(asked: SandboxOptions | undefined): Sandbox | undefined {
+  if (process.env.PROOFBENCH_SANDBOX !== "1" && asked === undefined) return undefined;
+  return { network: asked?.network === true, writable: (asked?.writable ?? []).map(checkWritable) };
+}
+
+const inside = (path: string, dir: string) => path === dir || path.startsWith(dir.endsWith(sep) ? dir : `${dir}${sep}`);
+
+/** A folder the code may write besides its working directory: never the home folder, its parents or a credential. */
+export function checkWritable(path: string): string {
+  if (!isAbsolute(path)) throw new Error(`Sandbox: writable path must be absolute: ${path}`);
+  if (!existsSync(path) || !statSync(path).isDirectory()) throw new Error(`Sandbox: writable path is not a folder: ${path}`);
+  const real = realpathSync(path);
+  const home = realpathSync(homedir());
+  if (inside(home, real)) throw new Error(`Sandbox: the home folder or one of its parents cannot be writable: ${path}`);
+  for (const name of HIDDEN) {
+    const hidden = join(home, name);
+    if (inside(real, hidden) || inside(hidden, real)) throw new Error(`Sandbox: ${path} holds or is inside ${hidden}, which stays hidden`);
+  }
+  return real;
+}
+
+/** The bubblewrap program, if one is installed in a system folder, owned by root and writable by root only. */
+export function findBwrap(candidates: readonly string[] = BWRAP_PATHS): string | null {
+  for (const path of candidates) {
+    const st = lstatSync(path, { throwIfNoEntry: false });
+    if (!st?.isFile() || st.uid !== 0 || (st.mode & 0o022) !== 0) continue;
+    return path;
+  }
+  return null;
+}
+
+/** Refuses up front, before anything runs, when a sandbox is asked for and cannot be had. */
+export function assertSandboxAvailable(candidates: readonly string[] = BWRAP_PATHS): string {
+  if (process.platform !== "linux") throw new Error(`Sandbox requested, but it exists only on Linux (here: ${process.platform}): refused, nothing runs.`);
+  const bwrap = findBwrap(candidates);
+  if (!bwrap) throw new Error(`Sandbox requested, but bubblewrap is not installed (${candidates.join(", ")}): refused, nothing runs. Install the bubblewrap package.`);
+  return bwrap;
+}
+
+/**
+ * The program and arguments that run `file args` inside bubblewrap: the whole system read-only, the credentials of
+ * HIDDEN replaced by empty ones, a private /tmp, no network unless asked, and only `cwd` and the approved folders
+ * writable. Its own process and pid namespace: when the program exits or is killed, everything it started goes,
+ * a daemon or a `setsid` included.
+ */
+export function sandboxed(file: string, args: readonly string[], cwd: string, sandbox: Sandbox, candidates?: readonly string[]): { file: string; args: string[] } {
+  const bwrap = assertSandboxAvailable(candidates);
+  const home = realpathSync(homedir());
+  const work = realpathSync(cwd);
+  const argv = ["--die-with-parent", "--new-session", "--unshare-all", ...(sandbox.network ? ["--share-net"] : [])];
+  argv.push("--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp");
+  const runtime = typeof process.getuid === "function" ? `/run/user/${process.getuid()}` : "";
+  if (runtime && existsSync(runtime)) argv.push("--tmpfs", runtime);
+  for (const name of HIDDEN) {
+    const path = join(home, name);
+    const st = lstatSync(path, { throwIfNoEntry: false });
+    if (!st) continue;
+    if (st.isDirectory()) argv.push("--tmpfs", path);
+    else argv.push("--ro-bind", "/dev/null", path);
+  }
+  for (const dir of [work, ...sandbox.writable]) argv.push("--bind", dir, dir);
+  argv.push("--chdir", work, "--");
+  // Inside, a relative path would be looked up in PATH by bubblewrap's exec: it is made absolute.
+  argv.push(/[\\/]/.test(file) ? resolve(work, file) : file, ...args);
+  return { file: bwrap, args: argv };
+}

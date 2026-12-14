@@ -3,7 +3,7 @@ import { constants, copyFileSync, cpSync, lstatSync, mkdirSync, rmdirSync, rmSyn
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { checkCommand, DEFAULT_TIMEOUT_MS, runCommand, storedOutput } from "./exec.js";
-import { addProof, checkRelative, commandFor, fixGone, gitOut, meets, repoState, stepOf, type Gate } from "./gate.js";
+import { addProof, checkRelative, commandFor, fixGone, gitOut, meets, repoState, sandboxOf, stepOf, type Gate } from "./gate.js";
 import { git } from "./git.js";
 import { forgetCopy, isolatedCopy } from "./shield.js";
 import { guard } from "./guard.js";
@@ -84,7 +84,7 @@ export async function revertFails(gate: Gate, input: { fixCommit: string; testFi
   const parentDir = join(baseDir, gate.id.slice(0, 8));
   const copy = join(parentDir, randomUUID().slice(0, 8));
   mkdirSync(parentDir, { recursive: true });
-  const run = () => runCommand(command, copy, timeoutMs);
+  const run = () => runCommand(command, copy, timeoutMs, sandboxOf(gate));
   try {
     await isolatedCopy(gate.repo, copy, parent, git);
     await gitOut(copy, ["checkout", "--quiet", fix, "--", `:(literal)${testFile}`]);

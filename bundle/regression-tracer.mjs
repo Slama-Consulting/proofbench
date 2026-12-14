@@ -2980,7 +2980,7 @@ var require_compile = __commonJS({
       const schOrFunc = root.refs[ref];
       if (schOrFunc)
         return schOrFunc;
-      let _sch = resolve7.call(this, root, ref);
+      let _sch = resolve8.call(this, root, ref);
       if (_sch === void 0) {
         const schema = (_a3 = root.localRefs) === null || _a3 === void 0 ? void 0 : _a3[ref];
         const { schemaId } = this.opts;
@@ -3007,7 +3007,7 @@ var require_compile = __commonJS({
     function sameSchemaEnv(s1, s2) {
       return s1.schema === s2.schema && s1.root === s2.root && s1.baseId === s2.baseId;
     }
-    function resolve7(root, ref) {
+    function resolve8(root, ref) {
       let sch;
       while (typeof (sch = this.refs[ref]) == "string")
         ref = sch;
@@ -3871,7 +3871,7 @@ var require_fast_uri = __commonJS({
       }
       return uri;
     }
-    function resolve7(baseURI, relativeURI, options) {
+    function resolve8(baseURI, relativeURI, options) {
       const schemelessOptions = options ? Object.assign({ scheme: "null" }, options) : { scheme: "null" };
       const {
         parsed: baseParsed,
@@ -4262,7 +4262,7 @@ var require_fast_uri = __commonJS({
     var fastUri = {
       SCHEMES,
       normalize,
-      resolve: resolve7,
+      resolve: resolve8,
       resolveComponent,
       equal,
       serialize,
@@ -7252,7 +7252,7 @@ var require_dist = __commonJS({
 });
 
 // mcp/regression-tracer/src/server.ts
-import { realpathSync as realpathSync5 } from "node:fs";
+import { realpathSync as realpathSync6 } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 // mcp/regression-tracer/node_modules/zod/v3/helpers/util.js
@@ -15955,7 +15955,7 @@ var recursive = /* @__PURE__ */ new WeakMap();
 var NONE = 0;
 var ASSUMED = 1;
 var PROVEN = 2;
-function isRecursive(inst, stack, resolve7) {
+function isRecursive(inst, stack, resolve8) {
   const cached2 = recursive.get(inst);
   if (cached2 !== void 0)
     return cached2 ? PROVEN : NONE;
@@ -15965,7 +15965,7 @@ function isRecursive(inst, stack, resolve7) {
   let result = NONE;
   const check2 = (child) => {
     if (result !== PROVEN && child?._zod) {
-      const answer = isRecursive(child, stack, resolve7);
+      const answer = isRecursive(child, stack, resolve8);
       if (answer > result)
         result = answer;
     }
@@ -15976,7 +15976,7 @@ function isRecursive(inst, stack, resolve7) {
       const desc = Object.getOwnPropertyDescriptor(sh, key);
       if (spread && !desc.enumerable)
         continue;
-      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve7) : NONE;
+      const child = desc.get ? ASSUMED : desc.value?._zod ? isRecursive(desc.value, stack, resolve8) : NONE;
       if (child > answer)
         answer = child;
     }
@@ -16040,7 +16040,7 @@ function isRecursive(inst, stack, resolve7) {
       break;
     // `$ZodLazy` caches its inner on the def, so a resolved edge is followed exactly
     case "lazy": {
-      const inner = def._cachedInner ?? (resolve7 ? inst._zod.innerType : void 0);
+      const inner = def._cachedInner ?? (resolve8 ? inst._zod.innerType : void 0);
       merge3(inner ? isRecursive(inner, stack, false) : ASSUMED);
       break;
     }
@@ -34478,7 +34478,7 @@ var Protocol = class {
           return;
         }
         const pollInterval = task2.pollInterval ?? this._options?.defaultTaskPollInterval ?? 1e3;
-        await new Promise((resolve7) => setTimeout(resolve7, pollInterval));
+        await new Promise((resolve8) => setTimeout(resolve8, pollInterval));
         options?.signal?.throwIfAborted();
       }
     } catch (error62) {
@@ -34495,7 +34495,7 @@ var Protocol = class {
    */
   request(request, resultSchema, options) {
     const { relatedRequestId, resumptionToken, onresumptiontoken, task, relatedTask } = options ?? {};
-    return new Promise((resolve7, reject) => {
+    return new Promise((resolve8, reject) => {
       const earlyReject = (error62) => {
         reject(error62);
       };
@@ -34573,7 +34573,7 @@ var Protocol = class {
           if (!parseResult.success) {
             reject(parseResult.error);
           } else {
-            resolve7(parseResult.data);
+            resolve8(parseResult.data);
           }
         } catch (error62) {
           reject(error62);
@@ -34835,12 +34835,12 @@ var Protocol = class {
       }
     } catch {
     }
-    return new Promise((resolve7, reject) => {
+    return new Promise((resolve8, reject) => {
       if (signal.aborted) {
         reject(new McpError(ErrorCode.InvalidRequest, "Request cancelled"));
         return;
       }
-      const timeoutId = setTimeout(resolve7, interval);
+      const timeoutId = setTimeout(resolve8, interval);
       signal.addEventListener("abort", () => {
         clearTimeout(timeoutId);
         reject(new McpError(ErrorCode.InvalidRequest, "Request cancelled"));
@@ -35980,7 +35980,7 @@ var McpServer = class {
     let task = createTaskResult.task;
     const pollInterval = task.pollInterval ?? 5e3;
     while (task.status !== "completed" && task.status !== "failed" && task.status !== "cancelled") {
-      await new Promise((resolve7) => setTimeout(resolve7, pollInterval));
+      await new Promise((resolve8) => setTimeout(resolve8, pollInterval));
       const updatedTask = await extra.taskStore.getTask(taskId);
       if (!updatedTask) {
         throw new McpError(ErrorCode.InternalError, `Task ${taskId} not found during polling`);
@@ -36644,12 +36644,12 @@ var StdioServerTransport = class {
     this.onclose?.();
   }
   send(message) {
-    return new Promise((resolve7) => {
+    return new Promise((resolve8) => {
       const json2 = serializeMessage(message);
       if (this._stdout.write(json2)) {
-        resolve7();
+        resolve8();
       } else {
-        this._stdout.once("drain", resolve7);
+        this._stdout.once("drain", resolve8);
       }
     });
   }
@@ -37108,7 +37108,86 @@ function assertOwnFile(path, what) {
 
 // mcp/regression-tracer/src/run.ts
 import { execFile as execFile2, spawn } from "node:child_process";
-import { join as join4 } from "node:path";
+import { join as join5 } from "node:path";
+
+// mcp/regression-tracer/src/sandbox.ts
+import { existsSync as existsSync4, lstatSync as lstatSync2, realpathSync as realpathSync2, statSync as statSync4 } from "node:fs";
+import { homedir as homedir3 } from "node:os";
+import { isAbsolute as isAbsolute3, join as join4, resolve as resolve3, sep } from "node:path";
+var BWRAP_PATHS = ["/usr/bin/bwrap", "/bin/bwrap", "/usr/local/bin/bwrap"];
+var HIDDEN = [
+  ".ssh",
+  ".gnupg",
+  ".aws",
+  ".azure",
+  ".kube",
+  ".docker",
+  ".config/gcloud",
+  ".config/gh",
+  ".config/glab-cli",
+  ".proofbench",
+  ".claude",
+  ".netrc",
+  ".git-credentials",
+  ".npmrc",
+  ".pypirc",
+  ".gradle/gradle.properties",
+  ".m2/settings.xml",
+  ".android/adbkey"
+];
+function sandboxFor(asked) {
+  if (process.env.PROOFBENCH_SANDBOX !== "1" && asked === void 0) return void 0;
+  return { network: asked?.network === true, writable: (asked?.writable ?? []).map(checkWritable) };
+}
+var inside = (path, dir) => path === dir || path.startsWith(dir.endsWith(sep) ? dir : `${dir}${sep}`);
+function checkWritable(path) {
+  if (!isAbsolute3(path)) throw new Error(`Sandbox: writable path must be absolute: ${path}`);
+  if (!existsSync4(path) || !statSync4(path).isDirectory()) throw new Error(`Sandbox: writable path is not a folder: ${path}`);
+  const real = realpathSync2(path);
+  const home = realpathSync2(homedir3());
+  if (inside(home, real)) throw new Error(`Sandbox: the home folder or one of its parents cannot be writable: ${path}`);
+  for (const name of HIDDEN) {
+    const hidden = join4(home, name);
+    if (inside(real, hidden) || inside(hidden, real)) throw new Error(`Sandbox: ${path} holds or is inside ${hidden}, which stays hidden`);
+  }
+  return real;
+}
+function findBwrap(candidates = BWRAP_PATHS) {
+  for (const path of candidates) {
+    const st = lstatSync2(path, { throwIfNoEntry: false });
+    if (!st?.isFile() || st.uid !== 0 || (st.mode & 18) !== 0) continue;
+    return path;
+  }
+  return null;
+}
+function assertSandboxAvailable(candidates = BWRAP_PATHS) {
+  if (process.platform !== "linux") throw new Error(`Sandbox requested, but it exists only on Linux (here: ${process.platform}): refused, nothing runs.`);
+  const bwrap = findBwrap(candidates);
+  if (!bwrap) throw new Error(`Sandbox requested, but bubblewrap is not installed (${candidates.join(", ")}): refused, nothing runs. Install the bubblewrap package.`);
+  return bwrap;
+}
+function sandboxed(file2, args, cwd, sandbox, candidates) {
+  const bwrap = assertSandboxAvailable(candidates);
+  const home = realpathSync2(homedir3());
+  const work = realpathSync2(cwd);
+  const argv = ["--die-with-parent", "--new-session", "--unshare-all", ...sandbox.network ? ["--share-net"] : []];
+  argv.push("--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp");
+  const runtime = typeof process.getuid === "function" ? `/run/user/${process.getuid()}` : "";
+  if (runtime && existsSync4(runtime)) argv.push("--tmpfs", runtime);
+  for (const name of HIDDEN) {
+    const path = join4(home, name);
+    const st = lstatSync2(path, { throwIfNoEntry: false });
+    if (!st) continue;
+    if (st.isDirectory()) argv.push("--tmpfs", path);
+    else argv.push("--ro-bind", "/dev/null", path);
+  }
+  for (const dir of [work, ...sandbox.writable]) argv.push("--bind", dir, dir);
+  argv.push("--chdir", work, "--");
+  argv.push(/[\\/]/.test(file2) ? resolve3(work, file2) : file2, ...args);
+  return { file: bwrap, args: argv };
+}
+
+// mcp/regression-tracer/src/run.ts
 var IS_WIN2 = process.platform === "win32";
 var MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 var KILL_GRACE_MS = 3e3;
@@ -37116,7 +37195,7 @@ function killTree(child) {
   const pid = child.pid;
   if (pid === void 0) return;
   if (IS_WIN2) {
-    const taskkill = join4(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe");
+    const taskkill = join5(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe");
     execFile2(taskkill, ["/pid", String(pid), "/T", "/F"], { windowsHide: true }, () => void 0);
     return;
   }
@@ -37127,6 +37206,14 @@ function killTree(child) {
 }
 function runProgram(file2, args, opts) {
   return new Promise((done) => {
+    if (opts.sandbox) {
+      try {
+        ({ file: file2, args } = sandboxed(file2, args, opts.cwd, opts.sandbox));
+      } catch (e) {
+        done({ exitCode: null, failure: e.message, timedOut: false, stdout: "", stderr: "" });
+        return;
+      }
+    }
     let timedOut = false;
     let settled = false;
     let failure2;
@@ -37194,11 +37281,11 @@ function runProgram(file2, args, opts) {
 // mcp/regression-tracer/src/investigation.ts
 import { createHash as createHash3, randomUUID } from "node:crypto";
 import { chmodSync as chmodSync2, mkdirSync as mkdirSync3, readFileSync as readFileSync2, renameSync as renameSync2, writeFileSync as writeFileSync2 } from "node:fs";
-import { homedir as homedir3 } from "node:os";
-import { join as join5 } from "node:path";
+import { homedir as homedir4 } from "node:os";
+import { join as join6 } from "node:path";
 var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function defaultRoot() {
-  return join5(homedir3(), ".proofbench", "investigations");
+  return join6(homedir4(), ".proofbench", "investigations");
 }
 function isInvestigationId(id2) {
   return typeof id2 === "string" && UUID_RE.test(id2);
@@ -37207,7 +37294,7 @@ function fileFor(id2, root) {
   if (!isInvestigationId(id2)) {
     throw new Error(`Invalid investigation id: ${JSON.stringify(id2)}`);
   }
-  return join5(root, `${id2}.json`);
+  return join6(root, `${id2}.json`);
 }
 function createInvestigation(root = defaultRoot()) {
   const inv = {
@@ -37352,18 +37439,18 @@ function sessionFor(provider, baseUrl) {
 }
 
 // mcp/regression-tracer/src/snapshot.ts
-import { constants, copyFileSync, existsSync as existsSync4, lstatSync as lstatSync2, mkdirSync as mkdirSync4, realpathSync as realpathSync2, unlinkSync } from "node:fs";
+import { constants, copyFileSync, existsSync as existsSync5, lstatSync as lstatSync3, mkdirSync as mkdirSync4, realpathSync as realpathSync3, unlinkSync } from "node:fs";
 import { rm, rmdir } from "node:fs/promises";
-import { homedir as homedir4 } from "node:os";
-import { basename as basename2, dirname as dirname4, isAbsolute as isAbsolute3, join as join6, relative as relative2, resolve as resolve3, sep } from "node:path";
+import { homedir as homedir5 } from "node:os";
+import { basename as basename2, dirname as dirname4, isAbsolute as isAbsolute4, join as join7, relative as relative2, resolve as resolve4, sep as sep2 } from "node:path";
 function defaultWorktreesDir() {
-  return join6(homedir4(), ".proofbench", "worktrees");
+  return join7(homedir5(), ".proofbench", "worktrees");
 }
 var sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 var SHORT_ID_LENGTH = 8;
 function investigationDir(inv, baseDir) {
   if (!isInvestigationId(inv.id)) throw new Error(`Invalid investigation id: ${JSON.stringify(inv.id)}`);
-  return join6(baseDir, inv.id.slice(0, SHORT_ID_LENGTH));
+  return join7(baseDir, inv.id.slice(0, SHORT_ID_LENGTH));
 }
 function repoPath(inv, repoId) {
   const repo = inv.repos.find((r) => r.repoId === repoId);
@@ -37375,27 +37462,27 @@ function repoPath(inv, repoId) {
 }
 function checkCopyEntry(entry) {
   const bad = typeof entry !== "string" || entry === "" || entry.split(/[\\/]/).includes("..") || // The copy's git folder is its own: nothing is copied into it.
-  entry.split(/[\\/]/).some((part) => part.toLowerCase() === ".git") || entry.includes("\0") || isAbsolute3(entry) || /^[A-Za-z]:/.test(entry) || entry.startsWith("\\") || entry.startsWith("/");
+  entry.split(/[\\/]/).some((part) => part.toLowerCase() === ".git") || entry.includes("\0") || isAbsolute4(entry) || /^[A-Za-z]:/.test(entry) || entry.startsWith("\\") || entry.startsWith("/");
   if (bad) {
     throw new Error(`copyFiles: path refused (must be relative, without ".." or .git): ${JSON.stringify(entry)}`);
   }
 }
-function inside(root, p) {
+function inside2(root, p) {
   const rel = relative2(root, p);
-  return rel !== "" && !rel.startsWith("..") && !isAbsolute3(rel) && !rel.startsWith(sep);
+  return rel !== "" && !rel.startsWith("..") && !isAbsolute4(rel) && !rel.startsWith(sep2);
 }
 function realEvenIfGone(path) {
   try {
-    return realpathSync2(path);
+    return realpathSync3(path);
   } catch (e) {
     const parent = dirname4(path);
     if (e.code !== "ENOENT" || parent === path) throw e;
-    return join6(realEvenIfGone(parent), basename2(path));
+    return join7(realEvenIfGone(parent), basename2(path));
   }
 }
 function isInWorktrees(path, baseDir) {
   try {
-    return inside(realEvenIfGone(resolve3(baseDir)), realEvenIfGone(resolve3(path)));
+    return inside2(realEvenIfGone(resolve4(baseDir)), realEvenIfGone(resolve4(path)));
   } catch {
     return false;
   }
@@ -37410,14 +37497,14 @@ function assertInWorktrees(snapshot, baseDir = defaultWorktreesDir()) {
   if (refused !== null) throw new Error(refused);
 }
 function prepareDestination(root, rel) {
-  const rootReal = realpathSync2(root);
+  const rootReal = realpathSync3(root);
   const parts = rel.split(/[\\/]/).filter((p) => p !== "" && p !== ".");
   let cur = root;
   for (const part of parts.slice(0, -1)) {
-    cur = join6(cur, part);
+    cur = join7(cur, part);
     let st;
     try {
-      st = lstatSync2(cur);
+      st = lstatSync3(cur);
     } catch (e) {
       if (e.code !== "ENOENT") throw e;
       mkdirSync4(cur);
@@ -37425,11 +37512,11 @@ function prepareDestination(root, rel) {
     }
     if (st.isSymbolicLink() || !st.isDirectory()) return false;
   }
-  const dst = join6(cur, parts[parts.length - 1]);
-  const parentReal = realpathSync2(cur);
-  if (parentReal !== rootReal && !inside(rootReal, parentReal)) return false;
+  const dst = join7(cur, parts[parts.length - 1]);
+  const parentReal = realpathSync3(cur);
+  if (parentReal !== rootReal && !inside2(rootReal, parentReal)) return false;
   try {
-    const st = lstatSync2(dst);
+    const st = lstatSync3(dst);
     if (!st.isFile()) return false;
     unlinkSync(dst);
   } catch (e) {
@@ -37450,8 +37537,8 @@ async function openSnapshot(inv, repoId, ref, copyFiles = [], baseDir = defaultW
   const invDir = investigationDir(inv, baseDir);
   mkdirSync4(invDir, { recursive: true });
   let n = inv.snapshots.length + 1;
-  while (existsSync4(join6(invDir, String(n))) || existsSync4(join6(invDir, `${n}.files`))) n++;
-  const path = join6(invDir, String(n));
+  while (existsSync5(join7(invDir, String(n))) || existsSync5(join7(invDir, `${n}.files`))) n++;
+  const path = join7(invDir, String(n));
   try {
     await isolatedCopy(repo, path, sha, git);
   } catch (e) {
@@ -37461,13 +37548,13 @@ async function openSnapshot(inv, repoId, ref, copyFiles = [], baseDir = defaultW
   const misses = [];
   const copied = [];
   const filesDir = `${path}.files`;
-  const repoReal = realpathSync2(repo);
+  const repoReal = realpathSync3(repo);
   for (const f of copyFiles) {
-    const src = resolve3(repo, f);
-    const dst = resolve3(path, f);
+    const src = resolve4(repo, f);
+    const dst = resolve4(path, f);
     try {
-      const st = lstatSync2(src);
-      if (!st.isFile() || !inside(repoReal, realpathSync2(src))) {
+      const st = lstatSync3(src);
+      if (!st.isFile() || !inside2(repoReal, realpathSync3(src))) {
         misses.push(f);
         continue;
       }
@@ -37476,7 +37563,7 @@ async function openSnapshot(inv, repoId, ref, copyFiles = [], baseDir = defaultW
         continue;
       }
       copyFileSync(src, dst, constants.COPYFILE_EXCL);
-      const kept = resolve3(filesDir, f);
+      const kept = resolve4(filesDir, f);
       mkdirSync4(dirname4(kept), { recursive: true });
       copyFileSync(dst, kept);
       copied.push(f);
@@ -37498,18 +37585,18 @@ function restoreCopyFiles(snapshot) {
   if (!snapshot.filesDir) return;
   for (const f of snapshot.copyFiles ?? []) {
     checkCopyEntry(f);
-    const dst = resolve3(snapshot.path, f);
-    if (lstatSync2(dst, { throwIfNoEntry: false })) continue;
+    const dst = resolve4(snapshot.path, f);
+    if (lstatSync3(dst, { throwIfNoEntry: false })) continue;
     if (!prepareDestination(snapshot.path, f)) {
       throw new Error(`Copied file not restored, destination refused: ${f}`);
     }
-    copyFileSync(resolve3(snapshot.filesDir, f), dst, constants.COPYFILE_EXCL);
+    copyFileSync(resolve4(snapshot.filesDir, f), dst, constants.COPYFILE_EXCL);
   }
 }
 async function removeCopy(path) {
   forgetCopy(path);
   let last2 = "";
-  for (let attempt = 0; attempt < 5 && existsSync4(path); attempt++) {
+  for (let attempt = 0; attempt < 5 && existsSync5(path); attempt++) {
     try {
       await rm(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch (e) {
@@ -37517,7 +37604,7 @@ async function removeCopy(path) {
       await sleep(200 * (attempt + 1));
     }
   }
-  return existsSync4(path) ? last2 || "folder still present" : null;
+  return existsSync5(path) ? last2 || "folder still present" : null;
 }
 async function closeSnapshots(inv, baseDir = defaultWorktreesDir()) {
   const invDir = investigationDir(inv, baseDir);
@@ -38371,8 +38458,8 @@ function redact(text) {
   const values = Object.entries(process.env).filter(([k, v]) => isSecretName(k) && v !== void 0 && v.length >= MIN_SECRET_LENGTH2).map(([, v]) => v).concat(sessionSecrets()).sort((a, b) => b.length - a.length);
   return values.reduce((out, value) => out.split(value).join(REDACTED), text);
 }
-function runCommand(command, cwd, limitMs) {
-  return runProgram(command[0], command.slice(1), { cwd, env: commandEnv(), limitMs });
+function runCommand(command, cwd, limitMs, sandbox) {
+  return runProgram(command[0], command.slice(1), { cwd, env: commandEnv(), limitMs, sandbox });
 }
 function storedOutput(text) {
   const clean = redact(text);
@@ -38439,7 +38526,7 @@ async function testCommit(run, sha) {
   await assertTrackedClean(run.cwd);
   const before = await workspace(run.cwd);
   guard("regression-tracer", "bisect_auto", { investigationId: run.inv.id, repoId: run.snapshot.repoId, sha, command: run.storedCommand });
-  const result = await runCommand(run.command, run.cwd, left);
+  const result = await runCommand(run.command, run.cwd, left, run.sandbox);
   const after = await workspace(run.cwd);
   const answer = answerOf(result, run.expectedFailure);
   let reason;
@@ -38561,12 +38648,14 @@ async function restoreWorktree(snapshot, origin) {
     return e.message;
   }
 }
-async function bisectAuto(inv, snapshot, good, bad, command, budgetMs, expectedFailure, worktreesDir = defaultWorktreesDir()) {
+async function bisectAuto(inv, snapshot, good, bad, command, budgetMs, expectedFailure, worktreesDir = defaultWorktreesDir(), sandboxOption) {
   const owned = ownedSnapshot(inv, snapshot, worktreesDir);
   const cwd = owned.path;
   checkAutoInput(command, budgetMs, expectedFailure);
+  const sandbox = sandboxFor(sandboxOption);
+  if (sandbox) assertSandboxAvailable();
   const storedCommand = command.map(redact);
-  guard("regression-tracer", "bisect_auto_start", { investigationId: inv.id, repoId: owned.repoId, good, bad, command: storedCommand });
+  guard("regression-tracer", "bisect_auto_start", { investigationId: inv.id, repoId: owned.repoId, good, bad, command: storedCommand, sandbox: sandbox ?? null });
   return exclusive(cwd, async () => {
     await assertOwnCopy(cwd);
     guard("regression-tracer", "refresh_copy_refs", { investigationId: inv.id, repoId: owned.repoId, copy: cwd });
@@ -38580,9 +38669,10 @@ async function bisectAuto(inv, snapshot, good, bad, command, budgetMs, expectedF
       cwd,
       command,
       expectedFailure,
+      sandbox,
       storedCommand,
       storedExpectedFailure: expectedFailure === void 0 ? void 0 : redact(expectedFailure),
-      source: `automatic bisect: ${storedCommand.join(" ")}`,
+      source: `automatic bisect${sandbox ? ` (sandbox, network ${sandbox.network ? "on" : "off"})` : ""}: ${storedCommand.join(" ")}`,
       budgetMs,
       deadline: Date.now() + budgetMs,
       outputs: /* @__PURE__ */ new Map(),
@@ -38828,14 +38918,14 @@ function glabToken(host) {
   if (!HOST_RE.test(host)) return Promise.resolve(null);
   const exe = findOnPath("glab", process.env.GLAB_PATH);
   if (!exe) return Promise.resolve(null);
-  return new Promise((resolve7) => {
+  return new Promise((resolve8) => {
     execFile3(
       exe,
       ["config", "get", "token", "--host", host],
       { timeout: GLAB_TIMEOUT_MS, windowsHide: true, encoding: "utf8", maxBuffer: 64 * 1024, env: { ...glabEnv(), NO_COLOR: "1" } },
       (error62, stdout) => {
         const token = stdout.trim();
-        resolve7(error62 || !token || /[\s\0]/.test(token) ? null : token);
+        resolve8(error62 || !token || /[\s\0]/.test(token) ? null : token);
       }
     );
   });
@@ -38939,20 +39029,20 @@ var JiraBrowserClient = class {
 
 // mcp/regression-tracer/src/jira-browser.ts
 import { createRequire } from "node:module";
-import { chmodSync as chmodSync3, existsSync as existsSync5, mkdirSync as mkdirSync5, readFileSync as readFileSync3, rmSync as rmSync2, writeFileSync as writeFileSync3 } from "node:fs";
-import { homedir as homedir5 } from "node:os";
-import { join as join8 } from "node:path";
+import { chmodSync as chmodSync3, existsSync as existsSync6, mkdirSync as mkdirSync5, readFileSync as readFileSync3, rmSync as rmSync2, writeFileSync as writeFileSync3 } from "node:fs";
+import { homedir as homedir6 } from "node:os";
+import { join as join9 } from "node:path";
 var POLL_MS = 2e3;
 var PROBE_TIMEOUT_MS = 1e4;
 var INSTALL_MISS = "Jira: browser unavailable, links not verified. Install with `npm install playwright@1.64.1` then `npx playwright install chromium`";
 var LAUNCH_MISS = "Jira: the browser did not start (profile already open?), links not verified";
 var NO_WINDOW_MISS = "Jira: session missing or expired, links not verified";
 function defaultProfileDir() {
-  return join8(homedir5(), ".proofbench", "chrome-profile");
+  return join9(homedir6(), ".proofbench", "chrome-profile");
 }
 var COOKIE_FILES = [["Default", "Network", "Cookies"], ["Default", "Cookies"], ["Cookies"]];
 function profileHasSession(dir) {
-  return COOKIE_FILES.some((parts) => existsSync5(join8(dir, ...parts)));
+  return COOKIE_FILES.some((parts) => existsSync6(join9(dir, ...parts)));
 }
 var LOGIN_MARKER = ".proofbench-login";
 var HOUR_MS = 36e5;
@@ -38964,12 +39054,12 @@ function sessionMaxAgeMs(env) {
 }
 var CLOCK_SKEW_MS = 5 * 6e4;
 function loginTime(dir) {
-  const marker = join8(dir, LOGIN_MARKER);
-  if (existsSync5(marker)) {
+  const marker = join9(dir, LOGIN_MARKER);
+  if (existsSync6(marker)) {
     const t = Date.parse(readFileSync3(marker, "utf8").trim());
     return Number.isNaN(t) || t > Date.now() + CLOCK_SKEW_MS ? 0 : t;
   }
-  return COOKIE_FILES.some((parts) => existsSync5(join8(dir, ...parts))) ? 0 : null;
+  return COOKIE_FILES.some((parts) => existsSync6(join9(dir, ...parts))) ? 0 : null;
 }
 function prepareProfile(dir, maxAgeMs) {
   mkdirSync5(dir, { recursive: true, mode: 448 });
@@ -39010,7 +39100,7 @@ function launchMiss(e) {
 function createBrowserProvider(options = {}) {
   const profileDir = options.profileDir ?? defaultProfileDir();
   const importPlaywright = options.importPlaywright ?? loadPlaywright;
-  const sleep2 = options.sleep ?? ((ms) => new Promise((resolve7) => setTimeout(resolve7, ms)));
+  const sleep2 = options.sleep ?? ((ms) => new Promise((resolve8) => setTimeout(resolve8, ms)));
   const now = options.now ?? Date.now;
   const maxAgeMs = options.maxAgeMs ?? sessionMaxAgeMs(process.env);
   return async ({ baseUrl, loginTimeoutMs: loginTimeoutMs2, allowWindow }) => {
@@ -39048,7 +39138,7 @@ function createBrowserProvider(options = {}) {
         const deadline = now() + loginTimeoutMs2;
         for (; ; ) {
           if (await isAuthenticated(context, probeUrl)) {
-            writeFileSync3(join8(profileDir, LOGIN_MARKER), (/* @__PURE__ */ new Date()).toISOString(), { mode: 384 });
+            writeFileSync3(join9(profileDir, LOGIN_MARKER), (/* @__PURE__ */ new Date()).toISOString(), { mode: 384 });
             return { ok: true, cookies: await context.cookies(baseUrl), windowOpened: true };
           }
           const left = deadline - now();
@@ -39072,18 +39162,18 @@ function createBrowserProvider(options = {}) {
 var browserSessionProvider = createBrowserProvider();
 
 // mcp/regression-tracer/src/repo.ts
-import { readFileSync as readFileSync4, realpathSync as realpathSync3 } from "node:fs";
-import { homedir as homedir6 } from "node:os";
-import { join as join9, resolve as resolve4 } from "node:path";
+import { readFileSync as readFileSync4, realpathSync as realpathSync4 } from "node:fs";
+import { homedir as homedir7 } from "node:os";
+import { join as join10, resolve as resolve5 } from "node:path";
 var FORGES = ["gitlab", "github", "bitbucket", "azure", "unknown"];
 var UNSUPPORTED = ["github", "bitbucket", "azure"];
 function defaultConfigPath() {
-  return process.env.PROOFBENCH_CONFIG_FILE || join9(homedir6(), ".proofbench", "config.json");
+  return process.env.PROOFBENCH_CONFIG_FILE || join10(homedir7(), ".proofbench", "config.json");
 }
 function normalizeRepoPath(p) {
-  let abs = resolve4(p);
+  let abs = resolve5(p);
   try {
-    abs = realpathSync3.native(abs);
+    abs = realpathSync4.native(abs);
   } catch {
   }
   let out = abs.split("\\").join("/").replace(/\/+$/, "");
@@ -39441,8 +39531,8 @@ async function gitlabClient(repoPath2, env, fetchFn, deps, misses) {
 }
 
 // mcp/regression-tracer/src/origin.ts
-import { existsSync as existsSync6, lstatSync as lstatSync3, readFileSync as readFileSync5 } from "node:fs";
-import { join as join10 } from "node:path";
+import { existsSync as existsSync7, lstatSync as lstatSync4, readFileSync as readFileSync5 } from "node:fs";
+import { join as join11 } from "node:path";
 var SHA_RE2 = /^[0-9a-f]{40}$/;
 var IGNORE_REVS = ".git-blame-ignore-revs";
 var MAX_LOG_COMMITS = 50;
@@ -39498,9 +39588,9 @@ function addNote2(inv, note) {
   if (!inv.coverage.notExamined.includes(note)) inv.coverage.notExamined.push(note);
 }
 function readIgnoredRevs(cwd) {
-  const p = join10(cwd, IGNORE_REVS);
+  const p = join11(cwd, IGNORE_REVS);
   try {
-    if (!existsSync6(p) || lstatSync3(p).isSymbolicLink() || !lstatSync3(p).isFile()) return null;
+    if (!existsSync7(p) || lstatSync4(p).isSymbolicLink() || !lstatSync4(p).isFile()) return null;
     const shas = /* @__PURE__ */ new Set();
     for (const raw2 of readFileSync5(p, "utf8").split(/\r?\n/)) {
       const m = /^\s*([0-9a-fA-F]{40})\b/.exec(raw2);
@@ -40344,10 +40434,10 @@ async function checkFix(inv, repoId, input2, deps = {}) {
 
 // mcp/regression-tracer/src/locate.ts
 import { execFile as execFile4 } from "node:child_process";
-import { existsSync as existsSync7, statSync as statSync4 } from "node:fs";
+import { existsSync as existsSync8, statSync as statSync5 } from "node:fs";
 import { mkdtemp, rm as rm2, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { delimiter as delimiter2, extname, isAbsolute as isAbsolute4, join as join11, relative as relative3, resolve as resolve5 } from "node:path";
+import { delimiter as delimiter2, extname, isAbsolute as isAbsolute5, join as join12, relative as relative3, resolve as resolve6 } from "node:path";
 var IS_WIN4 = process.platform === "win32";
 var MAX_HITS = 50;
 var MAX_LOG_LINES = 5;
@@ -40371,26 +40461,26 @@ function isResolvable(f) {
 }
 function isFile2(p) {
   try {
-    return statSync4(p).isFile();
+    return statSync5(p).isFile();
   } catch {
     return false;
   }
 }
 function insideDir(root, p) {
-  const rel = relative3(resolve5(root), resolve5(p));
-  return rel === "" || !rel.startsWith("..") && !isAbsolute4(rel);
+  const rel = relative3(resolve6(root), resolve6(p));
+  return rel === "" || !rel.startsWith("..") && !isAbsolute5(rel);
 }
 function findOnPath2(forbidden) {
   const names = IS_WIN4 ? ["retrace.exe", "retrace.bat", "retrace.cmd"] : ["retrace"];
   const pathVar = process.env.PATH ?? process.env.Path ?? "";
   for (const entry of pathVar.split(delimiter2)) {
     const dir = entry.trim().replace(/^"(.*)"$/, "$1");
-    if (!dir || !isAbsolute4(dir)) continue;
+    if (!dir || !isAbsolute5(dir)) continue;
     if (forbidden.some((f) => insideDir(f, dir))) continue;
-    if (resolve5(dir).toLowerCase() === resolve5(process.cwd()).toLowerCase()) continue;
+    if (resolve6(dir).toLowerCase() === resolve6(process.cwd()).toLowerCase()) continue;
     for (const n of names) {
-      const c = join11(dir, n);
-      if (existsSync7(c) && isFile2(c)) return c;
+      const c = join12(dir, n);
+      if (existsSync8(c) && isFile2(c)) return c;
     }
   }
   return null;
@@ -40409,13 +40499,13 @@ async function runRetrace(exe, mappingPath, trace) {
       needsInput: "retrace is a .bat/.cmd script, which cannot be launched without a shell: give a native (executable) path in retracePath of ~/.proofbench/config.json."
     };
   }
-  if (!isAbsolute4(mappingPath) || !isFile2(mappingPath)) {
+  if (!isAbsolute5(mappingPath) || !isFile2(mappingPath)) {
     return { ok: false, needsInput: "The mapping file was not found: provide its absolute path." };
   }
   guard("regression-tracer", "retrace", { program: exe, mapping: mappingPath });
-  const dir = await mkdtemp(join11(tmpdir(), "rt-retrace-"));
+  const dir = await mkdtemp(join12(tmpdir(), "rt-retrace-"));
   try {
-    const traceFile = join11(dir, "trace.txt");
+    const traceFile = join12(dir, "trace.txt");
     await writeFile(traceFile, trace, "utf8");
     return await new Promise((done) => {
       execFile4(
@@ -40515,7 +40605,7 @@ async function locateCode(inv, snapshot, input2, configPath) {
           retracePath = void 0;
         }
         let exe;
-        if (retracePath) exe = isAbsolute4(retracePath) && isFile2(retracePath) ? retracePath : null;
+        if (retracePath) exe = isAbsolute5(retracePath) && isFile2(retracePath) ? retracePath : null;
         else exe = findOnPath2([snapshot.path, repoPath2]);
         const out = await runRetrace(exe, input2.mappingPath, input2.trace);
         if (!out.ok) needs.push(out.needsInput);
@@ -40580,8 +40670,8 @@ async function locateCode(inv, snapshot, input2, configPath) {
 
 // mcp/regression-tracer/src/report.ts
 import { randomUUID as randomUUID2 } from "node:crypto";
-import { appendFileSync as appendFileSync2, lstatSync as lstatSync4, mkdirSync as mkdirSync6, readdirSync as readdirSync2, readFileSync as readFileSync6, realpathSync as realpathSync4, renameSync as renameSync3, rmSync as rmSync3, writeFileSync as writeFileSync4 } from "node:fs";
-import { basename as basename4, dirname as dirname5, join as join12, relative as relative4, resolve as resolve6 } from "node:path";
+import { appendFileSync as appendFileSync2, lstatSync as lstatSync5, mkdirSync as mkdirSync6, readdirSync as readdirSync2, readFileSync as readFileSync6, realpathSync as realpathSync5, renameSync as renameSync3, rmSync as rmSync3, writeFileSync as writeFileSync4 } from "node:fs";
+import { basename as basename4, dirname as dirname5, join as join13, relative as relative4, resolve as resolve7 } from "node:path";
 var FEEDBACK_OUTCOMES = ["useful", "dead_end", "fixed"];
 var EXCLUDE_ENTRY = ".proofbench/";
 var FEEDBACK_HEADING = "## User feedback";
@@ -41134,8 +41224,8 @@ ${r.feedback.map(renderFeedback).join("\n")}`] : []
 function isSafeReportsDir(repo) {
   let current = repo;
   for (const part of [".proofbench", "reports"]) {
-    current = join12(current, part);
-    const st = lstatSync4(current, { throwIfNoEntry: false });
+    current = join13(current, part);
+    const st = lstatSync5(current, { throwIfNoEntry: false });
     if (!st) return true;
     if (st.isSymbolicLink() || !st.isDirectory()) return false;
   }
@@ -41144,7 +41234,7 @@ function isSafeReportsDir(repo) {
 async function excludeProofbench(repo) {
   const r = await git(repo, ["rev-parse", "--git-path", "info/exclude"]);
   if (r.code !== 0) throw new Error(`Exclude file not found: ${r.stderr.trim()}`);
-  const file2 = resolve6(repo, r.stdout.trim());
+  const file2 = resolve7(repo, r.stdout.trim());
   let text = "";
   try {
     text = readFileSync6(file2, "utf8");
@@ -41162,14 +41252,14 @@ function writeAtomic(file2, text) {
   renameSync3(tmp, file2);
 }
 function reportsDir(repo) {
-  return join12(repo, ".proofbench", "reports");
+  return join13(repo, ".proofbench", "reports");
 }
 function isReportOf(name, id2) {
   const rest = name.slice(REPORT_DATE_LENGTH);
   return REPORT_DATE_RE.test(name) && rest.startsWith(id2) && REPORT_TAIL_RE.test(rest.slice(id2.length));
 }
 function reportFilesOf(dir, id2) {
-  if (!lstatSync4(dir, { throwIfNoEntry: false })) return [];
+  if (!lstatSync5(dir, { throwIfNoEntry: false })) return [];
   return readdirSync2(dir).filter((name) => isReportOf(name, id2));
 }
 function isFeedback(value) {
@@ -41188,8 +41278,8 @@ function priorFeedback(dir, names) {
   const feedback = [];
   const unreadable = [];
   for (const name of names.filter((n) => n.endsWith(".json")).sort()) {
-    const file2 = join12(dir, name);
-    if (!lstatSync4(file2).isFile()) continue;
+    const file2 = join13(dir, name);
+    if (!lstatSync5(file2).isFile()) continue;
     const read = readFeedback(file2);
     if (read) feedback.push(...read);
     else unreadable.push(name);
@@ -41203,8 +41293,8 @@ function reportStem(base, unreadable) {
 }
 function writeReport(dir, name, r) {
   mkdirSync6(dir, { recursive: true });
-  const jsonPath = join12(dir, `${name}.json`);
-  const markdownPath = join12(dir, `${name}.md`);
+  const jsonPath = join13(dir, `${name}.json`);
+  const markdownPath = join13(dir, `${name}.md`);
   writeAtomic(jsonPath, `${JSON.stringify(r, null, 2)}
 `);
   writeAtomic(markdownPath, renderMarkdown(r));
@@ -41270,7 +41360,7 @@ async function submitVerdict(inv, repoId, v, opts = {}) {
   const current = [basename4(paths.markdownPath), basename4(paths.jsonPath)];
   for (const name of replaced.filter((n) => !current.includes(n))) {
     try {
-      rmSync3(join12(dir, name), { force: true });
+      rmSync3(join13(dir, name), { force: true });
     } catch (e) {
       warnings.push(`Old report not deleted: ${messageOf(e)}`);
     }
@@ -41288,14 +41378,14 @@ async function submitVerdict(inv, repoId, v, opts = {}) {
   return { ok: true, ...paths, ...warnings.length > 0 ? { warnings } : {} };
 }
 function locateReport(inv, reportPath) {
-  const file2 = resolve6(reportPath);
+  const file2 = resolve7(reportPath);
   const name = basename4(file2);
   if (!name.endsWith(".md") || !isReportOf(name, inv.id)) return null;
-  if (!lstatSync4(file2, { throwIfNoEntry: false })?.isFile()) return null;
+  if (!lstatSync5(file2, { throwIfNoEntry: false })?.isFile()) return null;
   for (const repo of inv.repos) {
     const dir = reportsDir(repo.path);
-    if (!isSafeReportsDir(repo.path) || !lstatSync4(dir, { throwIfNoEntry: false })) continue;
-    if (relative4(realpathSync4(dir), realpathSync4(file2)) === name) return file2;
+    if (!isSafeReportsDir(repo.path) || !lstatSync5(dir, { throwIfNoEntry: false })) continue;
+    if (relative4(realpathSync5(dir), realpathSync5(file2)) === name) return file2;
   }
   return null;
 }
@@ -41305,7 +41395,7 @@ async function recordFeedback(inv, reportPath, outcome, note) {
   if (!file2) throw new Error(`Report refused (outside .proofbench/reports of the investigation): ${JSON.stringify(scrub(String(reportPath)))}`);
   const feedback = scrubDeep({ date: today(), outcome, ...note === void 0 ? {} : { note } });
   const jsonPath = file2.replace(/\.md$/, ".json");
-  const json2 = lstatSync4(jsonPath, { throwIfNoEntry: false });
+  const json2 = lstatSync5(jsonPath, { throwIfNoEntry: false });
   if (json2 && !json2.isFile()) throw new Error(`Report refused (linked or invalid JSON): ${JSON.stringify(scrub(jsonPath))}`);
   if (json2) {
     const report = JSON.parse(readFileSync6(jsonPath, "utf8"));
@@ -41325,7 +41415,7 @@ ${FEEDBACK_HEADING}
 // mcp/regression-tracer/src/version.ts
 import { createReadStream } from "node:fs";
 import { open as open2, readdir, stat } from "node:fs/promises";
-import { extname as extname2, join as join13 } from "node:path";
+import { extname as extname2, join as join14 } from "node:path";
 import { createInterface } from "node:readline";
 var MAX_FILES = 2e3;
 var MAX_LISTED = 10;
@@ -41351,7 +41441,7 @@ async function isZip(path) {
 async function collectFiles(dir, out) {
   for (const entry of await readdir(dir, { withFileTypes: true })) {
     if (out.length >= MAX_FILES) return;
-    const full = join13(dir, entry.name);
+    const full = join14(dir, entry.name);
     if (entry.isDirectory()) await collectFiles(full, out);
     else if (entry.isFile() && [".txt", ".log"].includes(extname2(entry.name).toLowerCase())) out.push(full);
   }
@@ -41502,7 +41592,7 @@ function evidenceSince(inv, before) {
 function createServer(deps = {}) {
   const { root, worktreesDir, ...linkDeps } = deps;
   const { configPath } = deps;
-  const server = new McpServer({ name: "regression-tracer", version: "0.6.1" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "regression-tracer", version: "0.7.0" }, { instructions: INSTRUCTIONS });
   const queues = /* @__PURE__ */ new Map();
   const copyOf = (inv, path) => snapshotOf(inv, path, worktreesDir);
   function queued(investigation, work) {
@@ -41571,7 +41661,7 @@ function createServer(deps = {}) {
   }
   tool(
     "resolve_repo",
-    "Detects a repository's platform and what is available. Without investigationId, opens an investigation and returns its identifier, required by all the other tools. With investigationId, adds a repository to the investigation.",
+    "Detects a repository's platform and what is available. Without investigationId, opens an investigation and returns its identifier, required by all the other tools. With investigationId, adds a repository to the investigation. Not for reading a ticket (ticket-reader), nor for a repository the user did not name.",
     READS,
     external_exports.strictObject({ path: id, investigationId: investigationId.optional() }),
     async ({ path, investigationId: known }) => {
@@ -41582,21 +41672,21 @@ function createServer(deps = {}) {
   );
   investigationTool(
     "locate_version",
-    'Looks up the installed version in a bugreport or in logs and links it to a tag. Without an exact version, the investigation is marked "started from logs" and latestTag gives the latest tag, the one check_fix reads. Read needsInput.',
+    'Looks up the installed version in a bugreport or in logs and links it to a tag. Without an exact version, the investigation is marked "started from logs" and latestTag gives the latest tag, the one check_fix reads. Read needsInput. Not for finding the commit that broke something: that is bisect_start or bisect_auto.',
     READS,
     external_exports.strictObject({ ...inRepo, logPath: id, packageName: external_exports.string().optional() }),
     (inv, { repoId, logPath, packageName }) => locateVersion(inv, repoId, logPath, packageName)
   );
   investigationTool(
     "open_snapshot",
-    "Creates an isolated working copy of a reference, outside the user's repository. copyFiles: untracked files needed for the build, relative to the repository.",
+    "Creates an isolated working copy of a reference, outside the user's repository. copyFiles: untracked files needed for the build, relative to the repository. Not for building in the user's checkout: what runs goes in this copy.",
     ADDS,
     external_exports.strictObject({ ...inRepo, ref: id, copyFiles: external_exports.array(external_exports.string()).optional() }),
     (inv, { repoId, ref, copyFiles }) => openSnapshot(inv, repoId, ref, copyFiles, worktreesDir)
   );
   investigationTool(
     "locate_code",
-    "Finds the code from a trace (trace, with mappingPath if it is obfuscated) or from the log text (logText). Read needsInput. With mappingPath, runs the retrace program of ~/.proofbench/config.json or PATH, without the server's tokens.",
+    "Finds the code from a trace (trace, with mappingPath if it is obfuscated) or from the log text (logText). Read needsInput. With mappingPath, runs the retrace program of ~/.proofbench/config.json or PATH, without the server's tokens. Not for a bug with neither trace nor log text: ask the user how it reproduces.",
     ADDS,
     external_exports.strictObject({
       ...inSnapshot,
@@ -41608,56 +41698,56 @@ function createServer(deps = {}) {
   );
   investigationTool(
     "trace_origin",
-    "Commits that touched a range of lines: ranked candidates, never a culprit.",
+    "Commits that touched a range of lines: ranked candidates, never a culprit. Not proof of a culprit: only a bisect or a test says which commit broke it.",
     READS,
     external_exports.strictObject({ ...inSnapshot, file: id, startLine: external_exports.number().int().positive(), endLine: external_exports.number().int().positive() }),
     (inv, { snapshotPath, file: file2, startLine, endLine }) => traceOrigin(inv, copyOf(inv, snapshotPath), file2, startLine, endLine)
   );
   investigationTool(
     "classify_change",
-    "Returns the file before and after a commit, to judge whether it changes behaviour.",
+    "Returns the file before and after a commit, to judge whether it changes behaviour. Not a verdict: the judgement goes to record_classification.",
     READS,
     external_exports.strictObject({ ...inSnapshot, sha: id, file: id }),
     (inv, { snapshotPath, sha, file: file2 }) => classifyChange(inv, copyOf(inv, snapshotPath), sha, file2)
   );
   investigationTool(
     "record_classification",
-    "Records the judgement on a commit: behaviour change, or cosmetic. Full sha.",
+    "Records the judgement on a commit: behaviour change, or cosmetic. Full sha. Not for a commit not read with classify_change.",
     ADDS,
     external_exports.strictObject({ ...inInvestigation, sha: id, kind: external_exports.enum(["behavior", "cosmetic"]), reason: external_exports.string() }),
     (inv, { sha, kind, reason }) => recordClassification(inv, sha, kind, reason)
   );
   citingTool(
     "bisect_start",
-    `Starts an assisted bisect in a copy: returns the commit to test. Replaces the culprit of a previous bisect. scenario: how the bug reproduces, noted on each answer. reuseAnswers: true reuses, without asking again, any answer attested for that same scenario, after the user's last "no" to the intermittency question; a culprit found this way stays pending (pendingCulprit) until bisect_confirm.`,
+    `Starts an assisted bisect in a copy: returns the commit to test. Replaces the culprit of a previous bisect. scenario: how the bug reproduces, noted on each answer. reuseAnswers: true reuses, without asking again, any answer attested for that same scenario, after the user's last "no" to the intermittency question; a culprit found this way stays pending (pendingCulprit) until bisect_confirm. Not for a bug a command can reproduce on its own: bisect_auto, if the user gives that command.`,
     ERASES,
     external_exports.strictObject({ ...inSnapshot, good: id, bad: id, scenario: external_exports.string(), reuseAnswers: external_exports.boolean() }),
     (inv, { snapshotPath, good, bad, scenario, reuseAnswers }) => bisectStart(inv, copyOf(inv, snapshotPath), good, bad, { scenario, reuseAnswers }, worktreesDir, () => saveInvestigation(inv, root))
   );
   citingTool(
     "bisect_answer",
-    "Records the result the user observed on the commit under test: evidence that is only as good as their word. expectedSha: the testSha shown. The following commits already attested are reused as in bisect_start.",
+    "Records the result the user observed on the commit under test: evidence that is only as good as their word. expectedSha: the testSha shown. The following commits already attested are reused as in bisect_start. Not for an answer the user did not give: never guess good or bad.",
     ERASES,
     external_exports.strictObject({ ...inSnapshot, answer: external_exports.enum(["good", "bad", "skip"]), expectedSha: id }),
     (inv, { snapshotPath, answer, expectedSha }) => bisectAnswer(inv, copyOf(inv, snapshotPath), answer, expectedSha, worktreesDir, () => saveInvestigation(inv, root))
   );
   citingTool(
     "bisect_confirm",
-    "Writes the culprit held pending by a reuse of answers (pendingCulprit), without rebuilding anything: evidence that is only as good as the user's word, to be called only after showing them reusedAnswers. expectedCulprit: the pendingCulprit shown.",
+    "Writes the culprit held pending by a reuse of answers (pendingCulprit), without rebuilding anything: evidence that is only as good as the user's word, to be called only after showing them reusedAnswers. expectedCulprit: the pendingCulprit shown. Not before the user has seen reusedAnswers.",
     ERASES,
     external_exports.strictObject({ ...inSnapshot, expectedCulprit: id }),
     (inv, { snapshotPath, expectedCulprit }) => bisectConfirm(inv, copyOf(inv, snapshotPath), expectedCulprit, worktreesDir)
   );
   citingTool(
     "bisect_abort",
-    "Abandons a bisect in progress without concluding anything. Removes the answers given to this bisect, which neither prove nor are reused any more; keepAnswers: true keeps them.",
+    "Abandons a bisect in progress without concluding anything. Removes the answers given to this bisect, which neither prove nor are reused any more; keepAnswers: true keeps them. Not for a bisect that found its culprit: submit_verdict closes the investigation.",
     ERASES,
     external_exports.strictObject({ ...inSnapshot, keepAnswers: external_exports.boolean().optional() }),
     (inv, { snapshotPath, keepAnswers }) => bisectAbort(inv, copyOf(inv, snapshotPath), worktreesDir, keepAnswers)
   );
   citingTool(
     "bisect_auto",
-    "Automatic bisect: runs the command on each commit in the copy, within the limit of budgetMs (at most 6 hours). Runs code from the repository with the user's rights and no sandbox, exactly as the array shows, without a shell unless the array names one. The copy is a separate clone: its git folder shares nothing with the user's but objects.",
+    "Automatic bisect: runs the command on each commit in the copy, within the limit of budgetMs (at most 6 hours). Runs code from the repository with the user's rights and no sandbox, unless sandbox is given or PROOFBENCH_SANDBOX=1 (bubblewrap, Linux only: without it nothing runs), exactly as the array shows, without a shell unless the array names one. The copy is a separate clone: its git folder shares nothing with the user's but objects. Not for a command the user has not given and read, nor for gradlew.bat on Windows: stay assisted.",
     { ...ERASES, openWorldHint: true },
     external_exports.strictObject({
       ...inSnapshot,
@@ -41665,13 +41755,17 @@ function createServer(deps = {}) {
       bad: id,
       command: external_exports.array(external_exports.string()).min(1),
       budgetMs: external_exports.number().positive().max(MAX_AUTO_BUDGET_MS),
-      expectedFailure: external_exports.string().optional()
+      expectedFailure: external_exports.string().optional(),
+      sandbox: external_exports.strictObject({
+        network: external_exports.boolean().optional().describe("true lets the command reach the network (dependency downloads); off by default"),
+        writable: external_exports.array(external_exports.string().min(1)).max(10).optional().describe("Absolute folders the command may write besides the copy, e.g. ~/.gradle; never the home folder or a credential folder")
+      }).optional().describe("Runs the command in a bubblewrap sandbox (Linux): system read-only, credentials hidden, network off unless network is true")
     }),
-    (inv, { snapshotPath, good, bad, command, budgetMs, expectedFailure }) => bisectAuto(inv, copyOf(inv, snapshotPath), good, bad, command, budgetMs, expectedFailure, worktreesDir)
+    (inv, { snapshotPath, good, bad, command, budgetMs, expectedFailure, sandbox }) => bisectAuto(inv, copyOf(inv, snapshotPath), good, bad, command, budgetMs, expectedFailure, worktreesDir, sandbox)
   );
   investigationTool(
     "record_attestation",
-    "Records what the user asserts or observed: evidence that is only as good as their word. tested requires repoId, sha and outcome; asserted is a mere statement. intermittent: their answer to that question. scenario: how they reproduced the bug, without which this test is not reused in a bisect.",
+    "Records what the user asserts or observed: evidence that is only as good as their word. tested requires repoId, sha and outcome; asserted is a mere statement. intermittent: their answer to that question. scenario: how they reproduced the bug, without which this test is not reused in a bisect. Not for what the agent inferred: only the user's own words.",
     ADDS,
     external_exports.strictObject({
       ...inInvestigation,
@@ -41688,21 +41782,21 @@ function createServer(deps = {}) {
   );
   investigationTool(
     "link_change",
-    "Goes back from a commit to its MR and tickets, with the source of each link. A link is a lead, not a cause.",
+    "Goes back from a commit to its MR and tickets, with the source of each link. A link is a lead, not a cause. Not proof that the MR or ticket caused the bug.",
     READS_WITH_CREDENTIALS,
     external_exports.strictObject({ ...inRepo, sha: id }),
     (inv, { repoId, sha }) => linkChange(inv, repoId, sha, linkDeps)
   );
   investigationTool(
     "fetch_refs",
-    "git fetch --all --tags on the user's repository: only updates its references.",
+    "git fetch --all --tags on the user's repository: only updates its references. Not for a repository whose own config names a program, a proxy, other certificates or a URL rewrite: it is refused, the user fetches.",
     { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     external_exports.strictObject(inRepo),
     (inv, { repoId }) => fetchRefs(inv, repoId)
   );
   citingTool(
     "check_fix",
-    "Searches for the fix target by target: reading facts and coverage. Without targets: latest tag, default branch, release branches, open MRs.",
+    "Searches for the fix target by target: reading facts and coverage. Without targets: latest tag, default branch, release branches, open MRs. Not a judgement that a fix is right: it reports what each target contains.",
     READS_WITH_CREDENTIALS,
     external_exports.strictObject({
       ...inRepo,
@@ -41716,7 +41810,7 @@ function createServer(deps = {}) {
   );
   tool(
     "submit_verdict",
-    "Checks the verdict and writes the report to .proofbench/reports in the repository, then deletes the working copies. A refusal returns its codes in errors. Scores are computed by the server.",
+    "Checks the verdict and writes the report to .proofbench/reports in the repository, then deletes the working copies. A refusal returns its codes in errors. Scores are computed by the server. Not for a verdict without evidence from this investigation: a refusal lists its codes.",
     ERASES,
     external_exports.strictObject({ ...inRepo, verdict }),
     async ({ investigationId: open3, repoId, verdict: submitted }) => {
@@ -41726,7 +41820,7 @@ function createServer(deps = {}) {
   );
   investigationTool(
     "record_feedback",
-    "Adds the user's feedback to the report: useful, dead_end or fixed.",
+    "Adds the user's feedback to the report: useful, dead_end or fixed. Not for the agent's opinion: only what the user says about the report.",
     ADDS,
     external_exports.strictObject({ ...inInvestigation, reportPath: id, outcome: external_exports.enum(["useful", "dead_end", "fixed"]), note: external_exports.string().optional() }),
     async (inv, { reportPath, outcome, note }) => {
@@ -41740,7 +41834,7 @@ function isEntryPoint() {
   const entry = process.argv[1];
   if (!entry) return false;
   try {
-    return realpathSync5(entry) === realpathSync5(fileURLToPath(import.meta.url));
+    return realpathSync6(entry) === realpathSync6(fileURLToPath(import.meta.url));
   } catch {
     return false;
   }

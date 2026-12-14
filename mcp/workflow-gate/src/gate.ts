@@ -7,6 +7,7 @@ import { controlKind, hasLintCount, isTestPath, parseTests, parseWarnings, readJ
 import { baseName, checkCommand, commandKey, DEFAULT_TIMEOUT_MS, runCommand, storedOutput } from "./exec.js";
 import { git, readControl, restoreControl } from "./git.js";
 import { guard } from "./guard.js";
+import { assertSandboxAvailable, sandboxFor, type Sandbox, type SandboxOptions } from "./sandbox.js";
 import { maskArgv, redact } from "./secrets.js";
 
 export { parseWarnings };
@@ -51,6 +52,8 @@ export interface Gate {
   authorizedBy?: string;
   /** `stagingHosts` of `~/.proofbench/config.json`, read once at `gate_start` when network tests are authorized. */
   stagingHosts?: string[];
+  /** The `sandbox` option approved at `gate_start`, writable paths resolved. `PROOFBENCH_SANDBOX=1` turns it on without one. */
+  sandbox?: { network: boolean; writable: string[] };
   notes: Record<string, string>;
   examined?: Record<string, { file: string; sha256: string }>;
   proofs: Proof[];
@@ -294,6 +297,7 @@ export interface StartInput {
   authorizedBy?: string | undefined;
   /** Reads the user's config.json for the repository: called once, only when authorizedBy is given. */
   readStagingHosts?: ((repo: string) => string[]) | undefined;
+  sandbox?: SandboxOptions | undefined;
 }
 
 export async function startGate(input: StartInput, root?: string) {
@@ -309,6 +313,9 @@ export async function startGate(input: StartInput, root?: string) {
   if (authorizedBy && (authorizedBy.split(/\s+/).length < 3 || /^(non|no|n)\b/i.test(authorizedBy))) {
     throw new Error("authorizedBy refused: expected a sentence from the user granting authorization, not a single word");
   }
+  // Asked for and impossible here: refused now, before anything runs.
+  const sandbox = sandboxFor(input.sandbox);
+  if (sandbox) assertSandboxAvailable();
   const gate: Gate = {
     id: randomUUID(),
     workflow: input.workflow,
@@ -319,6 +326,7 @@ export async function startGate(input: StartInput, root?: string) {
     ...(input.lintMarker === undefined ? {} : { lintMarker: input.lintMarker }),
     // Network tests: the hosts are read now and sealed with the gate, so that a later edit of config.json does not count.
     ...(authorizedBy ? { authorizedBy, stagingHosts: input.readStagingHosts?.(repo) ?? [] } : {}),
+    ...(input.sandbox && sandbox ? { sandbox } : {}),
     notes: {},
     proofs: [],
     httpCount: 0,
@@ -329,7 +337,22 @@ export async function startGate(input: StartInput, root?: string) {
   saveGate(gate, root);
   const steps = CHECKLISTS[gate.workflow];
   const missingCommands = [...new Set(steps.filter((s) => s.command && s.required && !commandFor(gate, s)).map((s) => s.command as string))];
-  return { gateId: gate.id, workflow: gate.workflow, repo, sha: gate.sha, steps, missingCommands, recentGates, ...(gate.stagingHosts ? { stagingHosts: gate.stagingHosts } : {}) };
+  return {
+    gateId: gate.id,
+    workflow: gate.workflow,
+    repo,
+    sha: gate.sha,
+    steps,
+    missingCommands,
+    recentGates,
+    ...(gate.stagingHosts ? { stagingHosts: gate.stagingHosts } : {}),
+    sandbox: sandbox ?? "off: the commands run with your rights, your files and the network",
+  };
+}
+
+/** The sandbox of a gate's runs: its own option, or `PROOFBENCH_SANDBOX=1` read at each run. */
+export function sandboxOf(gate: Gate): Sandbox | undefined {
+  return gate.sandbox ?? sandboxFor(undefined);
 }
 
 /** Repositories with a run in progress in this process: the tested code cannot delete this one. */
@@ -400,7 +423,7 @@ export async function runStep(gate: Gate, stepId: string, timeoutMs: number = DE
   let r: Awaited<ReturnType<typeof runCommand>>;
   let gitControlRestored: string[];
   try {
-    r = await runCommand(command, gate.repo, timeoutMs);
+    r = await runCommand(command, gate.repo, timeoutMs, sandboxOf(gate));
   } finally {
     try {
       gitControlRestored = await restoreControl(control);
@@ -420,6 +443,7 @@ export async function runStep(gate: Gate, stepId: string, timeoutMs: number = DE
     ...(tests ? { tests } : {}),
   });
   return {
+    sandboxed: sandboxOf(gate) !== undefined,
     step: step.id,
     exitCode: proof.exitCode,
     ok: meets(step, proof),

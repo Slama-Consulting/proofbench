@@ -8,7 +8,7 @@ Include what you found, how to reproduce it, and which component is affected (a 
 
 ## Scope
 
-Of particular interest: prompt injection paths (text from logs, tickets, APKs or commits that makes an agent act), command execution outside the approved commands, a git call that starts a program despite the shield (`src/shield.ts` in `workflow-gate` and `regression-tracer`), writes outside the repository and `~/.proofbench`, leaks of tokens or cookies, a `bundle/` that differs from the build of its sources, and installer changes that damage a user configuration.
+Of particular interest: prompt injection paths (text from logs, tickets, APKs or commits that makes an agent act), command execution outside the approved commands, a git call that starts a program despite the shield (`src/shield.ts` in `workflow-gate` and `regression-tracer`), a way out of the optional sandbox (`src/sandbox.ts`, bubblewrap) when it is on, writes outside the repository and `~/.proofbench`, leaks of tokens or cookies, a `bundle/` that differs from the build of its sources, and installer changes that damage a user configuration.
 
 To check a release: compare `bundle/SHA256SUMS` with the hashes in its release notes, and `sha256sum -c SHA256SUMS` inside `bundle/`. To check what ran: `node scripts/audit-verify.mjs`.
 

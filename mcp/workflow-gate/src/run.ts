@@ -2,6 +2,7 @@
 // fails if the two copies differ.
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { join } from "node:path";
+import { sandboxed, type Sandbox } from "./sandbox.js";
 
 export interface RunResult {
   /** `null`: no usable code (launch failure, signal, timeout, output too long). */
@@ -42,8 +43,16 @@ function killTree(child: ChildProcess): void {
  * too, so that nothing goes on writing after the result; on Windows only a timeout stops its tree. On Windows, killing a process gives exit code 1: a timeout must
  * not pass for a failing test, hence `timedOut`.
  */
-export function runProgram(file: string, args: readonly string[], opts: { cwd: string; env: NodeJS.ProcessEnv; limitMs: number; verbatim?: boolean }): Promise<RunResult> {
+export function runProgram(file: string, args: readonly string[], opts: { cwd: string; env: NodeJS.ProcessEnv; limitMs: number; verbatim?: boolean; sandbox?: Sandbox | undefined }): Promise<RunResult> {
   return new Promise((done) => {
+    if (opts.sandbox) {
+      try {
+        ({ file, args } = sandboxed(file, args, opts.cwd, opts.sandbox));
+      } catch (e) {
+        done({ exitCode: null, failure: (e as Error).message, timedOut: false, stdout: "", stderr: "" });
+        return;
+      }
+    }
     let timedOut = false;
     let settled = false;
     let failure: string | undefined;
