@@ -29,7 +29,7 @@ const DECOMPILE: ToolAnnotations = { readOnlyHint: false, destructiveHint: false
 
 export function createServer(env: NodeJS.ProcessEnv = process.env): McpServer {
   const jadxSetting = env["APK_INSPECTOR_JADX"]?.trim();
-  const server = new McpServer({ name: "apk-inspector", version: "0.7.1" }, { instructions: INSTRUCTIONS + (jadxSetting ? JADX_INSTRUCTIONS : "") });
+  const server = new McpServer({ name: "apk-inspector", version: "0.7.2" }, { instructions: INSTRUCTIONS + (jadxSetting ? JADX_INSTRUCTIONS : "") });
 
   /** The marker is in the text, which the model reads, and in `_meta`, which may not reach it. */
   function toResult(text: string, isError?: boolean) {

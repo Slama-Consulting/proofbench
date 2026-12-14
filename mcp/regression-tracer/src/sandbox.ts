@@ -1,5 +1,6 @@
 // The optional sandbox for the tested code. The same file lives in workflow-gate and regression-tracer:
 // scripts/consistency.test.mjs fails if the two copies differ.
+import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve, sep } from "node:path";
@@ -18,6 +19,13 @@ export interface Sandbox {
 
 /** bubblewrap is looked for only here, never in PATH: a program planted earlier in PATH would be the sandbox. */
 export const BWRAP_PATHS: readonly string[] = ["/usr/bin/bwrap", "/bin/bwrap", "/usr/local/bin/bwrap"];
+
+/**
+ * bubblewrap exits 1 when it cannot set the sandbox up, like a failing test. So the command is started by a shell
+ * that first writes this word on this descriptor: without it, the command never ran, and its exit code means nothing.
+ */
+export const STARTED_FD = 3;
+export const STARTED = "started";
 
 /**
  * Credentials hidden even though the rest of the home folder stays readable. Reading the rest is not the threat
@@ -61,11 +69,32 @@ export function findBwrap(candidates: readonly string[] = BWRAP_PATHS): string |
   return null;
 }
 
+const BASE = ["--die-with-parent", "--new-session", "--unshare-all", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp"];
+
+/** Why each bubblewrap tried cannot start a sandbox here, or "" when it can: tried once per path. */
+const probed = new Map<string, string>();
+
+function probe(bwrap: string): string {
+  let why = probed.get(bwrap);
+  if (why === undefined) {
+    const r = spawnSync(bwrap, [...BASE, "--", "true"], { encoding: "utf8", timeout: 10_000 });
+    why = r.status === 0 ? "" : (r.stderr?.trim().split("\n")[0] || r.error?.message || `exit code ${String(r.status)}`);
+    probed.set(bwrap, why);
+  }
+  return why;
+}
+
 /** Refuses up front, before anything runs, when a sandbox is asked for and cannot be had. */
 export function assertSandboxAvailable(candidates: readonly string[] = BWRAP_PATHS): string {
   if (process.platform !== "linux") throw new Error(`Sandbox requested, but it exists only on Linux (here: ${process.platform}): refused, nothing runs.`);
   const bwrap = findBwrap(candidates);
   if (!bwrap) throw new Error(`Sandbox requested, but bubblewrap is not installed (${candidates.join(", ")}): refused, nothing runs. Install the bubblewrap package.`);
+  const why = probe(bwrap);
+  if (why) {
+    throw new Error(
+      `Sandbox requested, but ${bwrap} cannot start a sandbox here (${why}): refused, nothing runs. On Ubuntu 24.04 and later, AppArmor forbids user namespaces to programs without a profile: give bwrap a profile that allows them (the README shows it).`,
+    );
+  }
   return bwrap;
 }
 
@@ -79,8 +108,7 @@ export function sandboxed(file: string, args: readonly string[], cwd: string, sa
   const bwrap = assertSandboxAvailable(candidates);
   const home = realpathSync(homedir());
   const work = realpathSync(cwd);
-  const argv = ["--die-with-parent", "--new-session", "--unshare-all", ...(sandbox.network ? ["--share-net"] : [])];
-  argv.push("--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp");
+  const argv = [...BASE, ...(sandbox.network ? ["--share-net"] : [])];
   const runtime = typeof process.getuid === "function" ? `/run/user/${process.getuid()}` : "";
   if (runtime && existsSync(runtime)) argv.push("--tmpfs", runtime);
   for (const name of HIDDEN) {
@@ -91,8 +119,8 @@ export function sandboxed(file: string, args: readonly string[], cwd: string, sa
     else argv.push("--ro-bind", "/dev/null", path);
   }
   for (const dir of [work, ...sandbox.writable]) argv.push("--bind", dir, dir);
-  argv.push("--chdir", work, "--");
-  // Inside, a relative path would be looked up in PATH by bubblewrap's exec: it is made absolute.
+  argv.push("--chdir", work, "--", "/bin/sh", "-c", `printf ${STARTED} >&${STARTED_FD} && exec ${STARTED_FD}>&- "$@"`, "sh");
+  // Inside, a relative path would be looked up in PATH: it is made absolute.
   argv.push(/[\\/]/.test(file) ? resolve(work, file) : file, ...args);
   return { file: bwrap, args: argv };
 }

@@ -1,6 +1,6 @@
 {
   "name": "proofbench",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "description": "Skills and MCP servers for AI coding agents: bug analysis, regression tracing, fixes, features, cleanup, security, APK reverse engineering, tickets.",
   "contextFileName": "GEMINI.md",
   "mcpServers": {

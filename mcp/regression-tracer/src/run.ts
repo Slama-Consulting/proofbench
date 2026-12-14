@@ -2,7 +2,7 @@
 // fails if the two copies differ.
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { join } from "node:path";
-import { sandboxed, type Sandbox } from "./sandbox.js";
+import { sandboxed, STARTED, STARTED_FD, type Sandbox } from "./sandbox.js";
 
 export interface RunResult {
   /** `null`: no usable code (launch failure, signal, timeout, output too long). */
@@ -56,6 +56,7 @@ export function runProgram(file: string, args: readonly string[], opts: { cwd: s
     let timedOut = false;
     let settled = false;
     let failure: string | undefined;
+    let started = "";
     const out: Buffer[] = [];
     const err: Buffer[] = [];
     let size = 0;
@@ -78,7 +79,7 @@ export function runProgram(file: string, args: readonly string[], opts: { cwd: s
         windowsHide: true,
         windowsVerbatimArguments: opts.verbatim === true,
         detached: !IS_WIN,
-        stdio: ["pipe", "pipe", "pipe"],
+        stdio: opts.sandbox ? ["pipe", "pipe", "pipe", "pipe"] : ["pipe", "pipe", "pipe"],
       });
     } catch (e) {
       done({ exitCode: null, failure: (e as Error).message, timedOut, stdout: "", stderr: "" });
@@ -95,6 +96,9 @@ export function runProgram(file: string, args: readonly string[], opts: { cwd: s
     };
     child.stdout?.on("data", collect(out));
     child.stderr?.on("data", collect(err));
+    child.stdio[STARTED_FD]?.on("data", (chunk: Buffer) => {
+      if (started.length < STARTED.length) started += chunk.toString("utf8");
+    });
     child.stdin?.on("error", () => undefined);
     child.stdin?.end();
     child.on("error", (e) => settle({ exitCode: null, failure: e.message, timedOut, stdout: text(out), stderr: text(err) }));
@@ -107,6 +111,10 @@ export function runProgram(file: string, args: readonly string[], opts: { cwd: s
       const stderr = text(err);
       if (timedOut) settle({ exitCode: null, failure: "timed out", timedOut, stdout, stderr });
       else if (failure) settle({ exitCode: null, failure, timedOut, stdout, stderr });
+      else if (opts.sandbox && started !== STARTED) {
+        const why = stderr.trim().split("\n")[0] || `exit code ${String(code ?? signal)}`;
+        settle({ exitCode: null, failure: `the sandbox did not start the command (${why})`, timedOut, stdout, stderr });
+      }
       else if (signal || code === null) settle({ exitCode: null, failure: `signal ${signal ?? "unknown"}`, timedOut, stdout, stderr });
       else settle({ exitCode: code, timedOut, stdout, stderr });
     });

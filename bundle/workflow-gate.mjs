@@ -37518,10 +37518,13 @@ import { execFile as execFile2, spawn as spawn2 } from "node:child_process";
 import { join as join5 } from "node:path";
 
 // mcp/workflow-gate/src/sandbox.ts
+import { spawnSync } from "node:child_process";
 import { existsSync as existsSync3, lstatSync as lstatSync3, realpathSync as realpathSync2, statSync as statSync3 } from "node:fs";
 import { homedir as homedir2 } from "node:os";
 import { isAbsolute as isAbsolute3, join as join4, resolve as resolve3, sep } from "node:path";
 var BWRAP_PATHS = ["/usr/bin/bwrap", "/bin/bwrap", "/usr/local/bin/bwrap"];
+var STARTED_FD = 3;
+var STARTED = "started";
 var HIDDEN = [
   ".ssh",
   ".gnupg",
@@ -37567,18 +37570,34 @@ function findBwrap(candidates = BWRAP_PATHS) {
   }
   return null;
 }
+var BASE = ["--die-with-parent", "--new-session", "--unshare-all", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp"];
+var probed = /* @__PURE__ */ new Map();
+function probe(bwrap) {
+  let why = probed.get(bwrap);
+  if (why === void 0) {
+    const r = spawnSync(bwrap, [...BASE, "--", "true"], { encoding: "utf8", timeout: 1e4 });
+    why = r.status === 0 ? "" : r.stderr?.trim().split("\n")[0] || r.error?.message || `exit code ${String(r.status)}`;
+    probed.set(bwrap, why);
+  }
+  return why;
+}
 function assertSandboxAvailable(candidates = BWRAP_PATHS) {
   if (process.platform !== "linux") throw new Error(`Sandbox requested, but it exists only on Linux (here: ${process.platform}): refused, nothing runs.`);
   const bwrap = findBwrap(candidates);
   if (!bwrap) throw new Error(`Sandbox requested, but bubblewrap is not installed (${candidates.join(", ")}): refused, nothing runs. Install the bubblewrap package.`);
+  const why = probe(bwrap);
+  if (why) {
+    throw new Error(
+      `Sandbox requested, but ${bwrap} cannot start a sandbox here (${why}): refused, nothing runs. On Ubuntu 24.04 and later, AppArmor forbids user namespaces to programs without a profile: give bwrap a profile that allows them (the README shows it).`
+    );
+  }
   return bwrap;
 }
 function sandboxed(file2, args, cwd, sandbox, candidates) {
   const bwrap = assertSandboxAvailable(candidates);
   const home = realpathSync2(homedir2());
   const work = realpathSync2(cwd);
-  const argv = ["--die-with-parent", "--new-session", "--unshare-all", ...sandbox.network ? ["--share-net"] : []];
-  argv.push("--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp");
+  const argv = [...BASE, ...sandbox.network ? ["--share-net"] : []];
   const runtime = typeof process.getuid === "function" ? `/run/user/${process.getuid()}` : "";
   if (runtime && existsSync3(runtime)) argv.push("--tmpfs", runtime);
   for (const name of HIDDEN) {
@@ -37589,7 +37608,7 @@ function sandboxed(file2, args, cwd, sandbox, candidates) {
     else argv.push("--ro-bind", "/dev/null", path);
   }
   for (const dir of [work, ...sandbox.writable]) argv.push("--bind", dir, dir);
-  argv.push("--chdir", work, "--");
+  argv.push("--chdir", work, "--", "/bin/sh", "-c", `printf ${STARTED} >&${STARTED_FD} && exec ${STARTED_FD}>&- "$@"`, "sh");
   argv.push(/[\\/]/.test(file2) ? resolve3(work, file2) : file2, ...args);
   return { file: bwrap, args: argv };
 }
@@ -37624,6 +37643,7 @@ function runProgram(file2, args, opts) {
     let timedOut = false;
     let settled = false;
     let failure2;
+    let started = "";
     const out = [];
     const err = [];
     let size = 0;
@@ -37644,7 +37664,7 @@ function runProgram(file2, args, opts) {
         windowsHide: true,
         windowsVerbatimArguments: opts.verbatim === true,
         detached: !IS_WIN2,
-        stdio: ["pipe", "pipe", "pipe"]
+        stdio: opts.sandbox ? ["pipe", "pipe", "pipe", "pipe"] : ["pipe", "pipe", "pipe"]
       });
     } catch (e) {
       done({ exitCode: null, failure: e.message, timedOut, stdout: "", stderr: "" });
@@ -37661,6 +37681,9 @@ function runProgram(file2, args, opts) {
     };
     child.stdout?.on("data", collect(out));
     child.stderr?.on("data", collect(err));
+    child.stdio[STARTED_FD]?.on("data", (chunk) => {
+      if (started.length < STARTED.length) started += chunk.toString("utf8");
+    });
     child.stdin?.on("error", () => void 0);
     child.stdin?.end();
     child.on("error", (e) => settle2({ exitCode: null, failure: e.message, timedOut, stdout: text(out), stderr: text(err) }));
@@ -37672,7 +37695,10 @@ function runProgram(file2, args, opts) {
       const stderr = text(err);
       if (timedOut) settle2({ exitCode: null, failure: "timed out", timedOut, stdout, stderr });
       else if (failure2) settle2({ exitCode: null, failure: failure2, timedOut, stdout, stderr });
-      else if (signal || code === null) settle2({ exitCode: null, failure: `signal ${signal ?? "unknown"}`, timedOut, stdout, stderr });
+      else if (opts.sandbox && started !== STARTED) {
+        const why = stderr.trim().split("\n")[0] || `exit code ${String(code ?? signal)}`;
+        settle2({ exitCode: null, failure: `the sandbox did not start the command (${why})`, timedOut, stdout, stderr });
+      } else if (signal || code === null) settle2({ exitCode: null, failure: `signal ${signal ?? "unknown"}`, timedOut, stdout, stderr });
       else settle2({ exitCode: code, timedOut, stdout, stderr });
     });
     timers.push(
@@ -38898,7 +38924,7 @@ var command = external_exports.array(external_exports.string().min(1)).min(1);
 var timeoutMs = external_exports.number().int().positive().max(6 * 36e5).optional();
 function createServer(deps = {}) {
   const { gatesDir, worktreesDir, configPath } = deps;
-  const server = new McpServer({ name: "workflow-gate", version: "0.7.1" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "workflow-gate", version: "0.7.2" }, { instructions: INSTRUCTIONS });
   const queues = /* @__PURE__ */ new Map();
   const limiter = createLimiter();
   function onGate(id, work) {

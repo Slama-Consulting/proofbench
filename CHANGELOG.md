@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.2 - 2026-12-14
+
+- `workflow-gate`, `regression-tracer`: the sandbox could give a false proof. bubblewrap exits 1 when it cannot set the sandbox up, exactly like a failing test: on Ubuntu 24.04, where AppArmor forbids user namespaces to programs without a profile, or when a `writable` folder disappeared, `failing_test_before` was recorded as proved although the test never ran, and `bisect_auto` blamed the bounds ("wrong command or bounds"). Now `gate_start` and `bisect_auto` try bubblewrap once and refuse up front when it cannot start, saying why; and each command is started inside by a shell that first signals it is running, so a run without that signal has no exit code and proves nothing. The README gives the AppArmor profile for Ubuntu 24.04.
+- CI: the sandbox tests were skipped on GitHub (bubblewrap could not start on the runner), so the sandbox was never tested there. The CI now installs bubblewrap with that AppArmor profile, and sets `PROOFBENCH_TEST_SANDBOX=1`, with which a sandbox that cannot start fails the tests instead of skipping them.
+- CI: `actions/checkout` v7.0.1 and `actions/setup-node` v7.1.0, pinned by commit, instead of versions that run on Node 20, which GitHub has deprecated; the npm cache of `setup-node`, on by default since v5, is turned off.
+
 ## 0.7.1 - 2026-12-14
 
 - `regression-tracer`: a bisect never concluded with a recent git. The server checks git's own line naming the culprit, and git 2.56 words it `<sha> is the first 'bad' commit` where git 2.34 wrote `is the first bad commit`: every bisect that reached its end failed with "End of bisect not confirmed by git". The check dates from the first release: every version so far has this bug on a recent git. Both wordings are accepted now, and only as a whole line, so the commit message shown after it cannot write it. The CI, which runs git 2.56, had failed on 0.6.0 for this reason; the tests had only run on git 2.34. The whole suite now passes on both.

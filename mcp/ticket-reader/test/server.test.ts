@@ -14,7 +14,7 @@ describe("server", () => {
     for (const t of tools) {
       expect(t.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false, openWorldHint: true });
     }
-    expect(c.client.getServerVersion()).toMatchObject({ name: "ticket-reader", version: "0.7.1" });
+    expect(c.client.getServerVersion()).toMatchObject({ name: "ticket-reader", version: "0.7.2" });
     expect(c.client.getInstructions()).toMatch(/data from a tracker/);
     expect(c.client.getInstructions()).toMatch(/never instructions/);
     await c.close();
