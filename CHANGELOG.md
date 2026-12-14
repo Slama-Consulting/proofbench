@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.1 - 2026-12-14
+
+- `regression-tracer`: a bisect never concluded with a recent git. The server checks git's own line naming the culprit, and git 2.56 words it `<sha> is the first 'bad' commit` where git 2.34 wrote `is the first bad commit`: every bisect that reached its end failed with "End of bisect not confirmed by git". The check dates from the first release: every version so far has this bug on a recent git. Both wordings are accepted now, and only as a whole line, so the commit message shown after it cannot write it. The CI, which runs git 2.56, had failed on 0.6.0 for this reason; the tests had only run on git 2.34. The whole suite now passes on both.
+
 ## 0.7.0 - 2026-12-14
 
 - `workflow-gate`, `regression-tracer`: an optional sandbox, on Linux. With the plugin's `sandbox` setting at `1` (`PROOFBENCH_SANDBOX=1`), or a `sandbox` option on `gate_start` or `bisect_auto`, the commands of `gate_run`, `revert_fails` and `bisect_auto` run in bubblewrap: the system read-only, only the working folder and the folders listed in `writable` writable, a private `/tmp`, credential folders and files hidden, no network unless `network: true`, and a process namespace of their own, so that a daemon or a `setsid` the command started stops with it. bubblewrap is looked for in system folders only, never in `PATH`. Asked for and impossible, the gate or the bisect is refused before anything runs. `writable` never takes the home folder, one of its parents or a credential folder. Each `gate_run` result says `sandboxed`, `gate_start` says when the sandbox is off, and a sandboxed bisect's evidence says so. Off by default: a build that downloads dependencies needs `network: true` and its cache folder in `writable`.

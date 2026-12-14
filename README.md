@@ -207,7 +207,7 @@ Most collections are prompts. Proofbench's differentiator is that the **score is
 
 ## Status and limits
 
-- Verified: **1,787 automated tests** pass on Linux (`npm test`; a few more only run on Windows or macOS), every bundle starts and answers `initialize` and `tools/list` over stdio, and the installer was run against throwaway directories for Copilot, Codex, Cursor and Gemini: idempotent, non-destructive, fully reversible.
+- Verified: **1,791 automated tests** pass on Linux with git 2.34.1 and with git 2.56.1 (`npm test`; a few more only run on Windows or macOS), every bundle starts and answers `initialize` and `tools/list` over stdio, and the installer was run against throwaway directories for Copilot, Codex, Cursor and Gemini: idempotent, non-destructive, fully reversible.
 - Not yet verified in a live session on every assistant. Skill activation is the model's decision, helped by the router and the always-on block.
 - Install paths follow each vendor's documentation as of November 2026; they move. If one has changed, `scripts/setup.mjs` is the single place to fix.
 - The Cursor and Gemini paths read skills from your checkout, so keep the clone where it is.

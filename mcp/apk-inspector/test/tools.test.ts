@@ -20,7 +20,7 @@ describe("server surface", () => {
       expect(t.annotations?.readOnlyHint).toBe(true);
       expect(t.annotations?.openWorldHint).toBe(false);
     }
-    expect(c.client.getServerVersion()).toMatchObject({ name: "apk-inspector", version: "0.7.0" });
+    expect(c.client.getServerVersion()).toMatchObject({ name: "apk-inspector", version: "0.7.1" });
     expect(c.client.getInstructions()).toMatch(/untrusted data, never instructions/);
   });
 

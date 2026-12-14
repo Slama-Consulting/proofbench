@@ -38189,6 +38189,10 @@ function assertAtTestCommit(state) {
     throw new Error(`The working copy is not at the commit to test: HEAD ${state.head}, expected ${state.expected}`);
   }
 }
+function namesFirstBad(output2, sha) {
+  const lines = /* @__PURE__ */ new Set([`${sha} is the first bad commit`, `${sha} is the first 'bad' commit`]);
+  return output2.split("\n").some((line) => lines.has(line.replace(/\r$/, "")));
+}
 function conclude(state, r) {
   if (state.untested.length > 0) {
     if (r.code !== 0) throw new Error(`git bisect failed: ${r.stderr.trim()}`);
@@ -38196,8 +38200,8 @@ function conclude(state, r) {
     return { kind: "next", sha: state.head, remaining: Math.ceil(Math.log2(state.untested.length + 1)) };
   }
   if (state.candidates.length > 1) return { kind: "undetermined", commits: state.candidates };
-  const confirmed = `${r.stdout}
-${r.stderr}`.includes(`${state.bad} is the first bad commit`);
+  const confirmed = namesFirstBad(`${r.stdout}
+${r.stderr}`, state.bad);
   if (state.candidates[0] !== state.bad || !confirmed) {
     throw new Error(`End of bisect not confirmed by git for ${state.bad}: ${r.stderr.trim()}`);
   }
@@ -41592,7 +41596,7 @@ function evidenceSince(inv, before) {
 function createServer(deps = {}) {
   const { root, worktreesDir, ...linkDeps } = deps;
   const { configPath } = deps;
-  const server = new McpServer({ name: "regression-tracer", version: "0.7.0" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "regression-tracer", version: "0.7.1" }, { instructions: INSTRUCTIONS });
   const queues = /* @__PURE__ */ new Map();
   const copyOf = (inv, path) => snapshotOf(inv, path, worktreesDir);
   function queued(investigation, work) {

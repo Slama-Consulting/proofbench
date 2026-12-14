@@ -31,7 +31,7 @@ const timeoutMs = z.number().int().positive().max(6 * 3_600_000).optional();
 
 export function createServer(deps: ServerDeps = {}): McpServer {
   const { gatesDir, worktreesDir, configPath } = deps;
-  const server = new McpServer({ name: "workflow-gate", version: "0.7.0" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "workflow-gate", version: "0.7.1" }, { instructions: INSTRUCTIONS });
   const queues = new Map<string, Promise<unknown>>();
   const limiter = createLimiter();
 

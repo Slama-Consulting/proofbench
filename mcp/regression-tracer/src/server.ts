@@ -118,7 +118,7 @@ function evidenceSince(inv: Investigation, before: number) {
 export function createServer(deps: ServerDeps = {}): McpServer {
   const { root, worktreesDir, ...linkDeps } = deps;
   const { configPath } = deps;
-  const server = new McpServer({ name: "regression-tracer", version: "0.7.0" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "regression-tracer", version: "0.7.1" }, { instructions: INSTRUCTIONS });
   const queues = new Map<string, Promise<unknown>>();
   const copyOf = (inv: Investigation, path: string) => snapshotOf(inv, path, worktreesDir);
 

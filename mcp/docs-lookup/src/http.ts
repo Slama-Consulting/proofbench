@@ -21,7 +21,7 @@ export const REQUEST_TIMEOUT_MS = 10_000;
 export const MAX_BODY_BYTES = 2 * 1024 * 1024;
 export const MAX_REQUESTS_PER_CALL = 30;
 const MAX_REDIRECTS = 3;
-const USER_AGENT = "docs-lookup/0.7.0";
+const USER_AGENT = "docs-lookup/0.7.1";
 
 export interface HttpOptions {
   fetchFn?: FetchFn;
