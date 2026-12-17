@@ -26,6 +26,16 @@ const SUBCOMMANDS: Record<CliTool, "any" | "none" | ReadonlySet<string>> = {
   ]),
 };
 
+/**
+ * Docker management commands, the only ones that take a sub-command word (`docker image ls --help`). Docker stops
+ * reading its own options at an image or container name, so any other word before `--help` would reach a container:
+ * `docker run redis --help` pulls and starts redis.
+ */
+const DOCKER_GROUPS: ReadonlySet<string> = new Set([
+  "builder", "buildx", "checkpoint", "compose", "config", "container", "context", "image", "manifest", "network", "node",
+  "plugin", "secret", "service", "stack", "swarm", "system", "trust", "volume",
+]);
+
 const FLAG = /^(--help|-h|--version|-v|-V|-version)$/;
 const WORD = /^[a-z][a-z0-9-]{0,30}$/;
 
@@ -57,6 +67,12 @@ export function validateCliRequest(req: CliRequest): { tool: CliTool; argv: stri
     if (rule === "none") throw new InputError(`${t} accepts only a single flag such as --help or --version`);
     if (rule !== "any" && !rule.has(words[0]!)) throw new InputError(`sub-command not allowed for ${t}: ${JSON.stringify(words[0])}`);
     if (words.length > 3) throw new InputError("too many sub-commands");
+    if (t === "docker") {
+      const command = words[0] === "help" ? words.slice(1) : words;
+      if (command.length > 2 || (command.length === 2 && !DOCKER_GROUPS.has(command[0]!))) {
+        throw new InputError("docker accepts only a command, or a management command and its sub-command, before --help: another word would be an image or a container");
+      }
+    }
   }
   if (flagIdx >= 0 && words.length && !/^(--help|-h|--version)$/.test(args[args.length - 1]!)) {
     throw new InputError("after a sub-command only --help, -h or --version are accepted");

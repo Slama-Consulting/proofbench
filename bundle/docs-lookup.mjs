@@ -36884,6 +36884,27 @@ var SUBCOMMANDS = {
     "track-devices"
   ])
 };
+var DOCKER_GROUPS = /* @__PURE__ */ new Set([
+  "builder",
+  "buildx",
+  "checkpoint",
+  "compose",
+  "config",
+  "container",
+  "context",
+  "image",
+  "manifest",
+  "network",
+  "node",
+  "plugin",
+  "secret",
+  "service",
+  "stack",
+  "swarm",
+  "system",
+  "trust",
+  "volume"
+]);
 var FLAG = /^(--help|-h|--version|-v|-V|-version)$/;
 var WORD = /^[a-z][a-z0-9-]{0,30}$/;
 function validateCliRequest(req) {
@@ -36908,6 +36929,12 @@ function validateCliRequest(req) {
     if (rule === "none") throw new InputError(`${t} accepts only a single flag such as --help or --version`);
     if (rule !== "any" && !rule.has(words[0])) throw new InputError(`sub-command not allowed for ${t}: ${JSON.stringify(words[0])}`);
     if (words.length > 3) throw new InputError("too many sub-commands");
+    if (t === "docker") {
+      const command = words[0] === "help" ? words.slice(1) : words;
+      if (command.length > 2 || command.length === 2 && !DOCKER_GROUPS.has(command[0])) {
+        throw new InputError("docker accepts only a command, or a management command and its sub-command, before --help: another word would be an image or a container");
+      }
+    }
   }
   if (flagIdx >= 0 && words.length && !/^(--help|-h|--version)$/.test(args[args.length - 1])) {
     throw new InputError("after a sub-command only --help, -h or --version are accepted");
