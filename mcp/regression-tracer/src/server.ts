@@ -12,8 +12,7 @@ import {
   loadInvestigation,
   saveInvestigation,
   type Investigation,
-  type Snapshot,
-} from "./investigation.js";
+  type Snapshot, type Confirmation } from "./investigation.js";
 import { linkChange, type LinkDeps } from "./links.js";
 import { locateCode } from "./locate.js";
 import { classifyChange, recordClassification, traceOrigin } from "./origin.js";
@@ -107,11 +106,12 @@ function snapshotOf(inv: Investigation, path: string, worktreesDir?: string): Sn
 
 /** Evidence added since `before`, for tools whose result does not give their identifiers. */
 function evidenceSince(inv: Investigation, before: number) {
-  return inv.evidence.slice(before).map(({ id: evidenceId, kind, summary, subject }) => ({
+  return inv.evidence.slice(before).map(({ id: evidenceId, kind, summary, subject, confirmation }) => ({
     id: evidenceId,
     kind,
     summary,
     ...(subject ? { subject } : {}),
+    ...(confirmation ? { confirmation } : {}),
   }));
 }
 
@@ -156,6 +156,27 @@ export function createServer(deps: ServerDeps = {}): McpServer {
       saveInvestigation(inv, root);
       return result;
     });
+  }
+
+  /**
+   * The user's word, asked by the server itself when the client can show a form: the agent cannot answer for them.
+   * Without that capability the attestation is still recorded, marked as reported by the agent, and weighs less.
+   */
+  async function confirmWithUser(question: string): Promise<Confirmation> {
+    if (!server.server.getClientCapabilities()?.elicitation?.form) return "agent";
+    const answer = await server.server.elicitInput({
+      mode: "form",
+      message: question,
+      requestedSchema: {
+        type: "object",
+        properties: { confirmed: { type: "boolean", title: "I confirm" } },
+        required: ["confirmed"],
+      },
+    });
+    if (answer.action !== "accept" || answer.content?.confirmed !== true) {
+      throw new Error("The user did not confirm this attestation: nothing was recorded");
+    }
+    return "user";
   }
 
   function secrets(): string[] {
@@ -299,11 +320,13 @@ export function createServer(deps: ServerDeps = {}): McpServer {
 
   citingTool(
     "bisect_answer",
-    "Records the result the user observed on the commit under test: evidence that is only as good as their word. expectedSha: the testSha shown. The following commits already attested are reused as in bisect_start. Not for an answer the user did not give: never guess good or bad.",
+    "Records the result the user observed on the commit under test: evidence that is only as good as their word. The server asks the user to confirm when the client can show a form; otherwise the answer is marked as reported by the agent and weighs less. expectedSha: the testSha shown. The following commits already attested are reused as in bisect_start. Not for an answer the user did not give: never guess good or bad.",
     ERASES,
     z.strictObject({ ...inSnapshot, answer: z.enum(["good", "bad", "skip"]), expectedSha: id }),
-    (inv, { snapshotPath, answer, expectedSha }) =>
-      bisectAnswer(inv, copyOf(inv, snapshotPath), answer, expectedSha, worktreesDir, () => saveInvestigation(inv, root)),
+    async (inv, { snapshotPath, answer, expectedSha }) => {
+      const confirmation = await confirmWithUser(`Proofbench: do you confirm that commit ${expectedSha} is ${answer}, as you observed it yourself?`);
+      return bisectAnswer(inv, copyOf(inv, snapshotPath), answer, expectedSha, worktreesDir, () => saveInvestigation(inv, root), confirmation);
+    },
   );
 
   citingTool(
@@ -347,7 +370,7 @@ export function createServer(deps: ServerDeps = {}): McpServer {
 
   investigationTool(
     "record_attestation",
-    "Records what the user asserts or observed: evidence that is only as good as their word. tested requires repoId, sha and outcome; asserted is a mere statement. intermittent: their answer to that question. scenario: how they reproduced the bug, without which this test is not reused in a bisect. Not for what the agent inferred: only the user's own words.",
+    "Records what the user asserts or observed: evidence that is only as good as their word. The server asks the user to confirm when the client can show a form; otherwise it is marked as reported by the agent and weighs less. tested requires repoId, sha and outcome; asserted is a mere statement. intermittent: their answer to that question. scenario: how they reproduced the bug, without which this test is not reused in a bisect. Not for what the agent inferred: only the user's own words.",
     ADDS,
     z.strictObject({
       ...inInvestigation,
@@ -360,8 +383,13 @@ export function createServer(deps: ServerDeps = {}): McpServer {
       intermittent: z.boolean().optional(),
       scenario: z.string().optional(),
     }),
-    (inv, { repoId, statement, version, kind, sha, outcome, intermittent, scenario }) =>
-      recordAttestation(inv, { statement, version, kind, sha, outcome, intermittent, scenario }, repoId),
+    async (inv, { repoId, statement, version, kind, sha, outcome, intermittent, scenario }) => {
+      const tested = kind === "tested" ? ` You tested commit ${sha ?? "?"} and the result was ${outcome ?? "?"}.` : "";
+      const confirmation = await confirmWithUser(
+        `Proofbench: do you confirm this statement about version ${version}, recorded as your own words?${tested} "${statement}"`,
+      );
+      return recordAttestation(inv, { statement, version, kind, sha, outcome, intermittent, scenario }, repoId, confirmation);
+    },
   );
 
   investigationTool(

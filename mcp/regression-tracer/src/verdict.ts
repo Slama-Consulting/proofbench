@@ -76,6 +76,14 @@ const CAUSE_BASE: Record<EvidenceKind, { label: string; points: number }> = {
   claim: { label: "Mere assertion", points: 20 },
 };
 
+/** What the agent says the user said weighs less than what the user confirmed to the server. */
+const AGENT_ATTESTATION = { label: "Attestation reported by the agent, not confirmed by the user", points: 60 };
+
+/** Every one of these attestations was only reported by the agent: none was confirmed by the user. */
+function onlyReportedByAgent(inv: Investigation, ids: string[]): boolean {
+  return ids.length > 0 && ids.every((id) => evidenceOf(inv, id)?.confirmation === "agent");
+}
+
 /** Length from which a sha prefix designates a commit for proving. */
 const MIN_PROOF_PREFIX = 7;
 /** Length from which a prefix raises doubt, and doubt refuses. */
@@ -615,10 +623,11 @@ function causeKind(inv: Investigation, v: Verdict, id: string): EvidenceKind | u
 function scoreCause(inv: Investigation, v: Verdict): Score {
   const lines: Lines = [];
 
-  const kind = strongestKind(
-    v.candidates.flatMap((c) => c.evidenceIds).map((id) => causeKind(inv, v, id)),
-  );
-  lines.push(kind ? { ...CAUSE_BASE[kind] } : { label: "No evidence on a candidate", points: 0 });
+  const ids = v.candidates.flatMap((c) => c.evidenceIds);
+  const kind = strongestKind(ids.map((id) => causeKind(inv, v, id)));
+  const attested = ids.filter((id) => causeKind(inv, v, id) === "attestation");
+  if (kind === "attestation" && onlyReportedByAgent(inv, attested)) lines.push({ ...AGENT_ATTESTATION });
+  else lines.push(kind ? { ...CAUSE_BASE[kind] } : { label: "No evidence on a candidate", points: 0 });
 
   const goodState = v.goodStateEvidenceId ? evidenceOf(inv, v.goodStateEvidenceId) : undefined;
   if (isTestWithOutcome(goodState, ["good"])) {
@@ -656,7 +665,12 @@ function scoreFix(inv: Investigation, fix: ProposedFix, causeValue: number): Sco
   const kind = strongestKind(proofs.map((id) => kindOf(inv, id)));
   if (kind === "execution") lines.push({ label: "Automatic execution", points: 90 });
   else if (kind === "attestation") {
-    lines.push({ label: "User attestation after application", points: 80 });
+    const attested = proofs.filter((id) => kindOf(inv, id) === "attestation");
+    lines.push(
+      onlyReportedByAgent(inv, attested)
+        ? { label: "Attestation after application reported by the agent, not confirmed by the user", points: 60 }
+        : { label: "User attestation after application", points: 80 },
+    );
   } else lines.push({ label: "Reading only", points: 40 });
 
   const testId = fix.regressionTestEvidenceId;

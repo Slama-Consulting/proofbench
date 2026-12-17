@@ -37691,6 +37691,10 @@ var CAUSE_BASE = {
   code_reading: { label: "Code reading", points: 50 },
   claim: { label: "Mere assertion", points: 20 }
 };
+var AGENT_ATTESTATION = { label: "Attestation reported by the agent, not confirmed by the user", points: 60 };
+function onlyReportedByAgent(inv, ids) {
+  return ids.length > 0 && ids.every((id2) => evidenceOf(inv, id2)?.confirmation === "agent");
+}
 var MIN_PROOF_PREFIX = 7;
 var MIN_DOUBT_PREFIX = 4;
 function evidenceOf(inv, id2) {
@@ -38036,10 +38040,11 @@ function causeKind(inv, v, id2) {
 }
 function scoreCause(inv, v) {
   const lines = [];
-  const kind = strongestKind(
-    v.candidates.flatMap((c) => c.evidenceIds).map((id2) => causeKind(inv, v, id2))
-  );
-  lines.push(kind ? { ...CAUSE_BASE[kind] } : { label: "No evidence on a candidate", points: 0 });
+  const ids = v.candidates.flatMap((c) => c.evidenceIds);
+  const kind = strongestKind(ids.map((id2) => causeKind(inv, v, id2)));
+  const attested = ids.filter((id2) => causeKind(inv, v, id2) === "attestation");
+  if (kind === "attestation" && onlyReportedByAgent(inv, attested)) lines.push({ ...AGENT_ATTESTATION });
+  else lines.push(kind ? { ...CAUSE_BASE[kind] } : { label: "No evidence on a candidate", points: 0 });
   const goodState = v.goodStateEvidenceId ? evidenceOf(inv, v.goodStateEvidenceId) : void 0;
   if (isTestWithOutcome(goodState, ["good"])) {
     lines.push({ label: "Good state tested or executed", points: 5 });
@@ -38070,7 +38075,10 @@ function scoreFix(inv, fix, causeValue) {
   const kind = strongestKind(proofs.map((id2) => kindOf(inv, id2)));
   if (kind === "execution") lines.push({ label: "Automatic execution", points: 90 });
   else if (kind === "attestation") {
-    lines.push({ label: "User attestation after application", points: 80 });
+    const attested = proofs.filter((id2) => kindOf(inv, id2) === "attestation");
+    lines.push(
+      onlyReportedByAgent(inv, attested) ? { label: "Attestation after application reported by the agent, not confirmed by the user", points: 60 } : { label: "User attestation after application", points: 80 }
+    );
   } else lines.push({ label: "Reading only", points: 40 });
   const testId = fix.regressionTestEvidenceId;
   if (testId !== void 0 && isTestWithOutcome(evidenceOf(inv, testId), ["good"])) {
@@ -38401,11 +38409,12 @@ async function closeAssisted(inv, owned, conclusion, state, opening) {
       ...scenario === void 0 ? {} : { scenario }
     },
     untrusted: false,
-    subject: { sha: culprit, outcome: "culprit" }
+    subject: { sha: culprit, outcome: "culprit" },
+    ...answersConfirmation(inv, owned.repoId)
   });
   return { ...finished, culprit };
 }
-async function bisectAnswer(inv, snapshot, answer, expectedSha, worktreesDir = defaultWorktreesDir(), persist = noPersist) {
+async function bisectAnswer(inv, snapshot, answer, expectedSha, worktreesDir = defaultWorktreesDir(), persist = noPersist, confirmation) {
   const owned = ownedSnapshot(inv, snapshot, worktreesDir);
   const cwd = owned.path;
   if (answer !== "good" && answer !== "bad" && answer !== "skip") {
@@ -38431,7 +38440,8 @@ async function bisectAnswer(inv, snapshot, answer, expectedSha, worktreesDir = d
       source: "bisect_answer",
       data: { sha, answer, repoId: owned.repoId, ...assisted ? { scenario: assisted.scenario } : {} },
       untrusted: false,
-      ...answer === "skip" ? {} : { subject: { sha, outcome: answer } }
+      ...answer === "skip" ? {} : { subject: { sha, outcome: answer } },
+      ...confirmation ? { confirmation } : {}
     });
     assisted?.answerIds.push(given.id);
     return nextAssistedStep(inv, owned, moved, false, persist);
@@ -38721,7 +38731,7 @@ async function bisectAuto(inv, snapshot, good, bad, command, budgetMs, expectedF
     return result;
   });
 }
-async function recordAttestation(inv, a, repoId) {
+async function recordAttestation(inv, a, repoId, confirmation) {
   if (typeof a.statement !== "string" || a.statement.trim() === "") throw new Error("Empty statement");
   if (a.kind !== "tested" && a.kind !== "asserted") throw new Error(`Unknown attestation type: ${JSON.stringify(a.kind)}`);
   if (a.intermittent !== void 0 && typeof a.intermittent !== "boolean") {
@@ -38763,7 +38773,15 @@ async function recordAttestation(inv, a, repoId) {
     };
   }
   if (a.intermittent !== void 0) inv.intermittent = a.intermittent;
-  return addEvidence(inv, evidence);
+  return addEvidence(inv, { ...evidence, ...confirmation ? { confirmation } : {} });
+}
+function answersConfirmation(inv, repoId) {
+  const answers = inv.evidence.filter(
+    (e) => e.kind === "attestation" && !e.superseded && e.data?.repoId === repoId && (e.subject?.outcome === "good" || e.subject?.outcome === "bad")
+  );
+  if (answers.some((e) => e.confirmation === "agent")) return { confirmation: "agent" };
+  if (answers.length > 0 && answers.every((e) => e.confirmation === "user")) return { confirmation: "user" };
+  return {};
 }
 
 // mcp/regression-tracer/src/fix.ts
@@ -41019,7 +41037,12 @@ async function reliedAttestationIds(inv, repo, v) {
 function buildAttestations(inv, v, relied) {
   const used = new Set([...citedIds(v), ...relied].filter((id2) => id2 !== v.goodStateEvidenceId));
   const reused = reusedAttestationIds(inv, v);
-  return inv.evidence.filter((e) => used.has(e.id) && e.kind === "attestation" && !e.superseded).map((e) => ({ evidenceId: e.id, statement: statementOf(e) ?? e.summary, ...reused.includes(e.id) ? { reused: true } : {} }));
+  return inv.evidence.filter((e) => used.has(e.id) && e.kind === "attestation" && !e.superseded).map((e) => ({
+    evidenceId: e.id,
+    statement: statementOf(e) ?? e.summary,
+    ...reused.includes(e.id) ? { reused: true } : {},
+    ...e.confirmation === "agent" ? { unconfirmed: true } : {}
+  }));
 }
 function buildIntermittency(inv) {
   const e = inv.evidence.filter((x) => typeof x.data?.intermittent === "boolean").at(-1);
@@ -41164,7 +41187,8 @@ function renderGoodState(r) {
   return `**Good state: unverified assertion** (${g.evidenceId}${sha}), ${said}`;
 }
 function renderAttestation(a) {
-  const title = a.reused ? "User attestation, not executed, answer reused without a new test" : "User attestation, not executed";
+  const base = a.reused ? "User attestation, not executed, answer reused without a new test" : "User attestation, not executed";
+  const title = a.unconfirmed ? `${base}, reported by the agent and not confirmed by the user` : base;
   return `**${title}** (${a.evidenceId}): "${escapeMarkdown(a.statement)}"`;
 }
 function renderIntermittency(i) {
@@ -41612,11 +41636,12 @@ function snapshotOf(inv, path, worktreesDir) {
   return snapshot;
 }
 function evidenceSince(inv, before) {
-  return inv.evidence.slice(before).map(({ id: evidenceId, kind, summary, subject }) => ({
+  return inv.evidence.slice(before).map(({ id: evidenceId, kind, summary, subject, confirmation }) => ({
     id: evidenceId,
     kind,
     summary,
-    ...subject ? { subject } : {}
+    ...subject ? { subject } : {},
+    ...confirmation ? { confirmation } : {}
   }));
 }
 function createServer(deps = {}) {
@@ -41651,6 +41676,22 @@ function createServer(deps = {}) {
       saveInvestigation(inv, root);
       return result;
     });
+  }
+  async function confirmWithUser(question) {
+    if (!server.server.getClientCapabilities()?.elicitation?.form) return "agent";
+    const answer = await server.server.elicitInput({
+      mode: "form",
+      message: question,
+      requestedSchema: {
+        type: "object",
+        properties: { confirmed: { type: "boolean", title: "I confirm" } },
+        required: ["confirmed"]
+      }
+    });
+    if (answer.action !== "accept" || answer.content?.confirmed !== true) {
+      throw new Error("The user did not confirm this attestation: nothing was recorded");
+    }
+    return "user";
   }
   function secrets() {
     const fromDeps = SECRET_VARIABLES.map((name) => deps.env?.[name]?.trim()).filter((s) => !!s);
@@ -41756,10 +41797,13 @@ function createServer(deps = {}) {
   );
   citingTool(
     "bisect_answer",
-    "Records the result the user observed on the commit under test: evidence that is only as good as their word. expectedSha: the testSha shown. The following commits already attested are reused as in bisect_start. Not for an answer the user did not give: never guess good or bad.",
+    "Records the result the user observed on the commit under test: evidence that is only as good as their word. The server asks the user to confirm when the client can show a form; otherwise the answer is marked as reported by the agent and weighs less. expectedSha: the testSha shown. The following commits already attested are reused as in bisect_start. Not for an answer the user did not give: never guess good or bad.",
     ERASES,
     external_exports.strictObject({ ...inSnapshot, answer: external_exports.enum(["good", "bad", "skip"]), expectedSha: id }),
-    (inv, { snapshotPath, answer, expectedSha }) => bisectAnswer(inv, copyOf(inv, snapshotPath), answer, expectedSha, worktreesDir, () => saveInvestigation(inv, root))
+    async (inv, { snapshotPath, answer, expectedSha }) => {
+      const confirmation = await confirmWithUser(`Proofbench: do you confirm that commit ${expectedSha} is ${answer}, as you observed it yourself?`);
+      return bisectAnswer(inv, copyOf(inv, snapshotPath), answer, expectedSha, worktreesDir, () => saveInvestigation(inv, root), confirmation);
+    }
   );
   citingTool(
     "bisect_confirm",
@@ -41795,7 +41839,7 @@ function createServer(deps = {}) {
   );
   investigationTool(
     "record_attestation",
-    "Records what the user asserts or observed: evidence that is only as good as their word. tested requires repoId, sha and outcome; asserted is a mere statement. intermittent: their answer to that question. scenario: how they reproduced the bug, without which this test is not reused in a bisect. Not for what the agent inferred: only the user's own words.",
+    "Records what the user asserts or observed: evidence that is only as good as their word. The server asks the user to confirm when the client can show a form; otherwise it is marked as reported by the agent and weighs less. tested requires repoId, sha and outcome; asserted is a mere statement. intermittent: their answer to that question. scenario: how they reproduced the bug, without which this test is not reused in a bisect. Not for what the agent inferred: only the user's own words.",
     ADDS,
     external_exports.strictObject({
       ...inInvestigation,
@@ -41808,7 +41852,13 @@ function createServer(deps = {}) {
       intermittent: external_exports.boolean().optional(),
       scenario: external_exports.string().optional()
     }),
-    (inv, { repoId, statement, version: version2, kind, sha, outcome, intermittent, scenario }) => recordAttestation(inv, { statement, version: version2, kind, sha, outcome, intermittent, scenario }, repoId)
+    async (inv, { repoId, statement, version: version2, kind, sha, outcome, intermittent, scenario }) => {
+      const tested = kind === "tested" ? ` You tested commit ${sha ?? "?"} and the result was ${outcome ?? "?"}.` : "";
+      const confirmation = await confirmWithUser(
+        `Proofbench: do you confirm this statement about version ${version2}, recorded as your own words?${tested} "${statement}"`
+      );
+      return recordAttestation(inv, { statement, version: version2, kind, sha, outcome, intermittent, scenario }, repoId, confirmation);
+    }
   );
   investigationTool(
     "link_change",

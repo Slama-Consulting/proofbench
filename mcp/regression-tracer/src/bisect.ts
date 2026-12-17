@@ -4,7 +4,7 @@ import { assertIsolatedCopy, refreshCopyRefs } from "./shield.js";
 import { guard } from "./guard.js";
 import { runProgram, type RunResult } from "./run.js";
 import { assertSandboxAvailable, sandboxFor, type Sandbox, type SandboxOptions } from "./sandbox.js";
-import { addEvidence, type Evidence, type Investigation, type ReusedAnswer, type Snapshot } from "./investigation.js";
+import { addEvidence, type Evidence, type Investigation, type ReusedAnswer, type Snapshot, type Confirmation } from "./investigation.js";
 import { sessionSecrets } from "./jira-session.js";
 import { assertInWorktrees, defaultWorktreesDir, restoreCopyFiles } from "./snapshot.js";
 import { isComparable, maybeSameCommit, normalizeScenario } from "./verdict.js";
@@ -526,6 +526,7 @@ async function closeAssisted(
     },
     untrusted: false,
     subject: { sha: culprit, outcome: "culprit" },
+    ...answersConfirmation(inv, owned.repoId),
   });
   return { ...finished, culprit };
 }
@@ -538,6 +539,7 @@ export async function bisectAnswer(
   expectedSha: string,
   worktreesDir: string = defaultWorktreesDir(),
   persist: Persist = noPersist,
+  confirmation?: Confirmation,
 ): Promise<BisectStep> {
   const owned = ownedSnapshot(inv, snapshot, worktreesDir);
   const cwd = owned.path;
@@ -566,6 +568,7 @@ export async function bisectAnswer(
       data: { sha, answer, repoId: owned.repoId, ...(assisted ? { scenario: assisted.scenario } : {}) },
       untrusted: false,
       ...(answer === "skip" ? {} : { subject: { sha, outcome: answer } }),
+      ...(confirmation ? { confirmation } : {}),
     });
     assisted?.answerIds.push(given.id);
     return nextAssistedStep(inv, owned, moved, false, persist);
@@ -956,7 +959,7 @@ export async function bisectAuto(
  * bisect produces one. `asserted`: a mere statement, with no subject. `repoId` is required only for
  * `tested`, whose sha resolves in the repository.
  */
-export async function recordAttestation(inv: Investigation, a: Attestation, repoId?: string): Promise<Evidence> {
+export async function recordAttestation(inv: Investigation, a: Attestation, repoId?: string, confirmation?: Confirmation): Promise<Evidence> {
   if (typeof a.statement !== "string" || a.statement.trim() === "") throw new Error("Empty statement");
   if (a.kind !== "tested" && a.kind !== "asserted") throw new Error(`Unknown attestation type: ${JSON.stringify(a.kind)}`);
   if (a.intermittent !== undefined && typeof a.intermittent !== "boolean") {
@@ -1000,5 +1003,19 @@ export async function recordAttestation(inv: Investigation, a: Attestation, repo
   }
 
   if (a.intermittent !== undefined) inv.intermittent = a.intermittent;
-  return addEvidence(inv, evidence);
+  return addEvidence(inv, { ...evidence, ...(confirmation ? { confirmation } : {}) });
+}
+
+/**
+ * Who vouches for a culprit found by the user's answers: `agent` as soon as one answer of this repository was only
+ * reported by the agent, `user` when every answer was confirmed by the user, nothing for answers older than the field.
+ */
+function answersConfirmation(inv: Investigation, repoId: string): { confirmation?: Confirmation } {
+  const answers = inv.evidence.filter(
+    (e) => e.kind === "attestation" && !e.superseded && (e.data as { repoId?: unknown } | null)?.repoId === repoId &&
+      (e.subject?.outcome === "good" || e.subject?.outcome === "bad"),
+  );
+  if (answers.some((e) => e.confirmation === "agent")) return { confirmation: "agent" };
+  if (answers.length > 0 && answers.every((e) => e.confirmation === "user")) return { confirmation: "user" };
+  return {};
 }

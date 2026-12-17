@@ -67,6 +67,8 @@ interface Attestation {
   statement: string;
   /** Answer from an earlier bisect reused without a new test. */
   reused?: boolean;
+  /** Reported by the agent: the user never confirmed it to the server. */
+  unconfirmed?: boolean;
 }
 
 interface Intermittency {
@@ -556,7 +558,12 @@ function buildAttestations(inv: Investigation, v: Verdict, relied: string[]): At
   const reused = reusedAttestationIds(inv, v);
   return inv.evidence
     .filter((e) => used.has(e.id) && e.kind === "attestation" && !e.superseded)
-    .map((e) => ({ evidenceId: e.id, statement: statementOf(e) ?? e.summary, ...(reused.includes(e.id) ? { reused: true } : {}) }));
+    .map((e) => ({
+      evidenceId: e.id,
+      statement: statementOf(e) ?? e.summary,
+      ...(reused.includes(e.id) ? { reused: true } : {}),
+      ...(e.confirmation === "agent" ? { unconfirmed: true } : {}),
+    }));
 }
 
 function buildIntermittency(inv: Investigation): Intermittency | null {
@@ -732,7 +739,8 @@ function renderGoodState(r: ReportData): string {
 }
 
 function renderAttestation(a: Attestation): string {
-  const title = a.reused ? "User attestation, not executed, answer reused without a new test" : "User attestation, not executed";
+  const base = a.reused ? "User attestation, not executed, answer reused without a new test" : "User attestation, not executed";
+  const title = a.unconfirmed ? `${base}, reported by the agent and not confirmed by the user` : base;
   return `**${title}** (${a.evidenceId}): "${escapeMarkdown(a.statement)}"`;
 }
 
