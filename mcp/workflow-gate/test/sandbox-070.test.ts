@@ -128,7 +128,7 @@ describe.runIf(canSandbox)("gate_run in the sandbox", () => {
 describe("without the sandbox", () => {
   it("says so at gate_start and on every run", async () => {
     const r = (await makeRepo({ commits: [{ files: FILES, message: "init" }] })).path;
-    const opened = await e.s.call("gate_start", { workflow: "fix-bug", repoPath: r, commands: { test: [NODE, "test.js"], lint: [NODE, "lint.js"], build: [NODE, "build.js"] } });
+    const opened = await e.s.call("gate_start", { workflow: "fix-bug", repoPath: r, commands: { test: [NODE, "test.js"], lint: [NODE, "lint.js"], build: [NODE, "build.js"] }, sandbox: false });
     expect(String(opened.data.sandbox)).toMatch(/^off/);
     const out = await e.s.call("gate_run", { gateId: opened.data.gateId, step: "build" });
     expect(out.data.sandboxed).toBe(false);

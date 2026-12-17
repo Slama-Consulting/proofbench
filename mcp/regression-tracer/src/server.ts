@@ -353,7 +353,7 @@ export function createServer(deps: ServerDeps = {}): McpServer {
 
   citingTool(
     "bisect_auto",
-    "Automatic bisect: runs the command on each commit in the copy, within the limit of budgetMs (at most 6 hours). Runs code from the repository with the user's rights and no sandbox, unless sandbox is given or PROOFBENCH_SANDBOX=1 (bubblewrap, Linux only: without it nothing runs), exactly as the array shows, without a shell unless the array names one. The copy is a separate clone: its git folder shares nothing with the user's but objects. Not for a command the user has not given and read, nor for gradlew.bat on Windows: stay assisted.",
+    "Automatic bisect: runs the command on each commit in the copy, within the limit of budgetMs (at most 6 hours). Runs code from the repository in a bubblewrap sandbox by default where one can start (Linux: network off, only the copy writable); sandbox options adjust it and require it, nothing runs if it cannot start; sandbox: false runs it with the user's rights, only when the user asks; where no sandbox can start it runs unsandboxed and the result says NO SANDBOX. It runs exactly as the array shows, without a shell unless the array names one. The copy is a separate clone: its git folder shares nothing with the user's but objects. Not for a command the user has not given and read, nor for gradlew.bat on Windows: stay assisted.",
     { ...ERASES, openWorldHint: true },
     z.strictObject({
       ...inSnapshot,
@@ -363,12 +363,12 @@ export function createServer(deps: ServerDeps = {}): McpServer {
       budgetMs: z.number().positive().max(MAX_AUTO_BUDGET_MS),
       expectedFailure: z.string().optional(),
       sandbox: z
-        .strictObject({
+        .union([z.literal(false), z.strictObject({
           network: z.boolean().optional().describe("true lets the command reach the network (dependency downloads); off by default"),
           writable: z.array(z.string().min(1)).max(10).optional().describe("Absolute folders the command may write besides the copy, e.g. ~/.gradle; never the home folder or a credential folder"),
-        })
+        })])
         .optional()
-        .describe("Runs the command in a bubblewrap sandbox (Linux): system read-only, credentials hidden, network off unless network is true"),
+        .describe("Default (omitted): a bubblewrap sandbox wherever one can start (Linux), system read-only, credentials hidden, network off. Options adjust it; false turns it off, only when the user asks for it"),
     }),
     (inv, { snapshotPath, good, bad, command, budgetMs, expectedFailure, sandbox }) =>
       bisectAuto(inv, copyOf(inv, snapshotPath), good, bad, command, budgetMs, expectedFailure, worktreesDir, sandbox),

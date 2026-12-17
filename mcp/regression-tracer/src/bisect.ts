@@ -3,7 +3,7 @@ import { git, isSecretName, type GitResult } from "./git.js";
 import { assertIsolatedCopy, refreshCopyRefs } from "./shield.js";
 import { guard } from "./guard.js";
 import { runProgram, type RunResult } from "./run.js";
-import { assertSandboxAvailable, sandboxFor, type Sandbox, type SandboxOptions } from "./sandbox.js";
+import { decideSandbox, type Sandbox, type SandboxChoice } from "./sandbox.js";
 import { addEvidence, type Evidence, type Investigation, type ReusedAnswer, type Snapshot, type Confirmation } from "./investigation.js";
 import { sessionSecrets } from "./jira-session.js";
 import { assertInWorktrees, defaultWorktreesDir, restoreCopyFiles } from "./snapshot.js";
@@ -29,6 +29,8 @@ export type BisectAutoStep = BisectStep & {
   stoppedByBudget: boolean;
   /** Why the loop stopped before the end; absent if the bisect completed. */
   stopReason?: string;
+  /** Present when the command ran unsandboxed because no sandbox could start here, not by choice. */
+  sandboxWarning?: string;
 };
 
 /** Same ceiling as a workflow-gate step. */
@@ -911,14 +913,15 @@ export async function bisectAuto(
   budgetMs: number,
   expectedFailure?: string,
   worktreesDir: string = defaultWorktreesDir(),
-  sandboxOption?: SandboxOptions,
+  sandboxOption?: SandboxChoice,
 ): Promise<BisectAutoStep> {
   const owned = ownedSnapshot(inv, snapshot, worktreesDir);
   const cwd = owned.path;
   checkAutoInput(command, budgetMs, expectedFailure);
-  // Asked for and impossible here: refused now, before anything runs.
-  const sandbox = sandboxFor(sandboxOption);
-  if (sandbox) assertSandboxAvailable();
+  // On by default where it can start; asked for and impossible here: refused now, before anything runs.
+  const decided = decideSandbox(sandboxOption);
+  const sandbox = decided.sandbox;
+  const warning = decided.unavailable ? decided.off : undefined;
   const storedCommand = command.map(redact);
   guard("regression-tracer", "bisect_auto_start", { investigationId: inv.id, repoId: owned.repoId, good, bad, command: storedCommand, sandbox: sandbox ?? null });
   return exclusive(cwd, async () => {
@@ -939,7 +942,7 @@ export async function bisectAuto(
       sandbox,
       storedCommand,
       storedExpectedFailure: expectedFailure === undefined ? undefined : redact(expectedFailure),
-      source: `automatic bisect${sandbox ? ` (sandbox, network ${sandbox.network ? "on" : "off"})` : ""}: ${storedCommand.join(" ")}`,
+      source: `automatic bisect${sandbox ? ` (sandbox, network ${sandbox.network ? "on" : "off"})` : warning ? " (NO SANDBOX: no sandbox could start here, the command ran with the user's rights)" : " (no sandbox, turned off on purpose)"}: ${storedCommand.join(" ")}`,
       budgetMs,
       deadline: Date.now() + budgetMs,
       outputs: new Map(),
@@ -955,7 +958,7 @@ export async function bisectAuto(
     }
     const failure = await restoreWorktree(owned, origin);
     if (failure) addNote(inv, `automatic bisect: restoring the copy failed: ${failure}`);
-    return result;
+    return warning ? { ...result, sandboxWarning: warning } : result;
   });
 }
 

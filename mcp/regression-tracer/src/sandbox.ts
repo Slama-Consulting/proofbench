@@ -37,6 +37,44 @@ const HIDDEN = [
   ".claude", ".netrc", ".git-credentials", ".npmrc", ".pypirc", ".gradle/gradle.properties", ".m2/settings.xml", ".android/adbkey",
 ];
 
+/**
+ * What a gate or a bisect asks for: options, `false` to run without a sandbox on purpose, or nothing for the default.
+ */
+export type SandboxChoice = SandboxOptions | false;
+
+/** The sandbox the commands get, or why they run without one. */
+export interface SandboxDecision {
+  sandbox?: Sandbox;
+  /** Why the commands run with the user's rights, when they do. */
+  off?: string;
+  /** Off only because this machine cannot start a sandbox, not by choice: shown in the result and the report. */
+  unavailable?: boolean;
+}
+
+/**
+ * On by default whenever bubblewrap can start here: network off, only the working directory writable.
+ * `false` (or `PROOFBENCH_SANDBOX=0`) turns it off on purpose. Options (or `PROOFBENCH_SANDBOX=1`) make it
+ * required: refused up front when it cannot start. Without options, a machine that cannot start one runs the
+ * commands unsandboxed, and says so.
+ */
+export function decideSandbox(asked: SandboxChoice | undefined, candidates: readonly string[] = BWRAP_PATHS): SandboxDecision {
+  if (asked === false) return { off: "turned off on purpose (sandbox: false)" };
+  if (asked !== undefined || process.env.PROOFBENCH_SANDBOX === "1") {
+    const sandbox = sandboxFor(asked || {})!;
+    assertSandboxAvailable(candidates);
+    return { sandbox };
+  }
+  if (process.env.PROOFBENCH_SANDBOX === "0") return { off: "turned off on purpose (PROOFBENCH_SANDBOX=0)" };
+  const why = unavailable(candidates);
+  if (why) {
+    return {
+      off: `NO SANDBOX: ${why}. The commands run with your rights, your files and the network. Install bubblewrap, or pass sandbox: false to run without it on purpose.`,
+      unavailable: true,
+    };
+  }
+  return { sandbox: { network: false, writable: [] } };
+}
+
 /** On with `PROOFBENCH_SANDBOX=1` for every run, or for one gate or bisect when its `sandbox` option is given. */
 export function sandboxFor(asked: SandboxOptions | undefined): Sandbox | undefined {
   if (process.env.PROOFBENCH_SANDBOX !== "1" && asked === undefined) return undefined;
@@ -86,16 +124,21 @@ function probe(bwrap: string): string {
 
 /** Refuses up front, before anything runs, when a sandbox is asked for and cannot be had. */
 export function assertSandboxAvailable(candidates: readonly string[] = BWRAP_PATHS): string {
-  if (process.platform !== "linux") throw new Error(`Sandbox requested, but it exists only on Linux (here: ${process.platform}): refused, nothing runs.`);
+  const why = unavailable(candidates);
+  if (why) throw new Error(`Sandbox requested, but ${why}: refused, nothing runs.`);
+  return findBwrap(candidates)!;
+}
+
+/** Why no sandbox can start on this machine, or "" when one can. */
+function unavailable(candidates: readonly string[]): string {
+  if (process.platform !== "linux") return `the sandbox exists only on Linux (here: ${process.platform})`;
   const bwrap = findBwrap(candidates);
-  if (!bwrap) throw new Error(`Sandbox requested, but bubblewrap is not installed (${candidates.join(", ")}): refused, nothing runs. Install the bubblewrap package.`);
+  if (!bwrap) return `bubblewrap is not installed (${candidates.join(", ")}). Install the bubblewrap package`;
   const why = probe(bwrap);
   if (why) {
-    throw new Error(
-      `Sandbox requested, but ${bwrap} cannot start a sandbox here (${why}): refused, nothing runs. On Ubuntu 24.04 and later, AppArmor forbids user namespaces to programs without a profile: give bwrap a profile that allows them (the README shows it).`,
-    );
+    return `${bwrap} cannot start a sandbox here (${why}). On Ubuntu 24.04 and later, AppArmor forbids user namespaces to programs without a profile: give bwrap a profile that allows them (the README shows it)`;
   }
-  return bwrap;
+  return "";
 }
 
 /**

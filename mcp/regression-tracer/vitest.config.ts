@@ -13,6 +13,9 @@ export default defineConfig({
       PROOFBENCH_AUDIT_FILE: join(tmpdir(), "proofbench-tests", "audit.log"),
       PROOFBENCH_STOP_FILE: join(tmpdir(), "proofbench-tests", "no-STOP"),
       PROOFBENCH_CONFIG_FILE: join(tmpdir(), "proofbench-tests", "no-config.json"),
+      // The bisect tests keep their check scripts in the system /tmp, which the sandbox replaces with its own: they
+      // test the bisect, not the sandbox. sandbox-default.test.ts clears this to test the default.
+      PROOFBENCH_SANDBOX: "0",
     },
   },
 });
