@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { appendFileSync, lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { evaluate, missingOf, otherGates, repoState, scoreOf, type Finding, type Gate, type Proof, type StepResult } from "./gate.js";
+import { evaluate, missingOf, otherGates, repoState, sandboxOf, scoreOf, type Finding, type Gate, type Proof, type StepResult } from "./gate.js";
 import { git } from "./git.js";
 import { redact } from "./secrets.js";
 
@@ -96,11 +96,19 @@ function renderStep(gate: Gate, s: StepResult): string {
   return `- ${escapeMarkdown(s.id)} (${s.kind}): ${mark}${detail ? `. ${detail}` : ""}`;
 }
 
+/** How the commands of this gate ran: in the sandbox, off on purpose, or off because none could start (loud). */
+function sandboxLine(gate: Gate): string {
+  const box = sandboxOf(gate);
+  if (box) return `on, network ${box.network ? "on" : "off"}${box.writable.length > 0 ? `, also writable: ${box.writable.join(", ")}` : ""}.`;
+  return gate.sandboxOff?.reason ?? "off: the commands ran with your rights, your files and the network.";
+}
+
 function renderReport(gate: Gate, data: { sha: string; score: number; missing: string[]; warnings: string[]; others: { gateId: string; score: number | null }[]; steps: StepResult[]; findings: Finding[]; conclusion: string | null }): string {
   const list = (lines: string[]) => (lines.length > 0 ? lines.join("\n") : "- none");
   return `${[
     `# Gate ${escapeMarkdown(gate.workflow)}: ${data.score}/10`,
     `Final commit: ${data.sha}. Score computed by the server.${gate.authorizedBy ? ` Network tests: authorization text given at gate_start by the agent, quoting the user: "${escapeMarkdown(gate.authorizedBy)}".` : ""}`,
+    `Sandbox: ${escapeMarkdown(sandboxLine(gate))}`,
     ...(data.conclusion ? [`## Conclusion\n\n${data.conclusion}`] : []),
     `## Steps\n\n${data.steps.map((s) => renderStep(gate, s)).join("\n")}`,
     `## What is missing\n\n${list(data.missing.map((m) => `- ${escapeMarkdown(m)}`))}`,

@@ -37545,6 +37545,23 @@ var HIDDEN = [
   ".m2/settings.xml",
   ".android/adbkey"
 ];
+function decideSandbox(asked, candidates = BWRAP_PATHS) {
+  if (asked === false) return { off: "turned off on purpose (sandbox: false)" };
+  if (asked !== void 0 || process.env.PROOFBENCH_SANDBOX === "1") {
+    const sandbox = sandboxFor(asked || {});
+    assertSandboxAvailable(candidates);
+    return { sandbox };
+  }
+  if (process.env.PROOFBENCH_SANDBOX === "0") return { off: "turned off on purpose (PROOFBENCH_SANDBOX=0)" };
+  const why = unavailable(candidates);
+  if (why) {
+    return {
+      off: `NO SANDBOX: ${why}. The commands run with your rights, your files and the network. Install bubblewrap, or pass sandbox: false to run without it on purpose.`,
+      unavailable: true
+    };
+  }
+  return { sandbox: { network: false, writable: [] } };
+}
 function sandboxFor(asked) {
   if (process.env.PROOFBENCH_SANDBOX !== "1" && asked === void 0) return void 0;
   return { network: asked?.network === true, writable: (asked?.writable ?? []).map(checkWritable) };
@@ -37582,16 +37599,19 @@ function probe(bwrap) {
   return why;
 }
 function assertSandboxAvailable(candidates = BWRAP_PATHS) {
-  if (process.platform !== "linux") throw new Error(`Sandbox requested, but it exists only on Linux (here: ${process.platform}): refused, nothing runs.`);
+  const why = unavailable(candidates);
+  if (why) throw new Error(`Sandbox requested, but ${why}: refused, nothing runs.`);
+  return findBwrap(candidates);
+}
+function unavailable(candidates) {
+  if (process.platform !== "linux") return `the sandbox exists only on Linux (here: ${process.platform})`;
   const bwrap = findBwrap(candidates);
-  if (!bwrap) throw new Error(`Sandbox requested, but bubblewrap is not installed (${candidates.join(", ")}): refused, nothing runs. Install the bubblewrap package.`);
+  if (!bwrap) return `bubblewrap is not installed (${candidates.join(", ")}). Install the bubblewrap package`;
   const why = probe(bwrap);
   if (why) {
-    throw new Error(
-      `Sandbox requested, but ${bwrap} cannot start a sandbox here (${why}): refused, nothing runs. On Ubuntu 24.04 and later, AppArmor forbids user namespaces to programs without a profile: give bwrap a profile that allows them (the README shows it).`
-    );
+    return `${bwrap} cannot start a sandbox here (${why}). On Ubuntu 24.04 and later, AppArmor forbids user namespaces to programs without a profile: give bwrap a profile that allows them (the README shows it)`;
   }
-  return bwrap;
+  return "";
 }
 function sandboxed(file2, args, cwd, sandbox, candidates) {
   const bwrap = assertSandboxAvailable(candidates);
@@ -38002,8 +38022,7 @@ async function startGate(input2, root) {
   if (authorizedBy && (authorizedBy.split(/\s+/).length < 3 || /^(non|no|n)\b/i.test(authorizedBy))) {
     throw new Error("authorizedBy refused: expected a sentence from the user granting authorization, not a single word");
   }
-  const sandbox = sandboxFor(input2.sandbox);
-  if (sandbox) assertSandboxAvailable();
+  const decided = decideSandbox(input2.sandbox);
   const gate = {
     id: randomUUID(),
     workflow: input2.workflow,
@@ -38014,7 +38033,7 @@ async function startGate(input2, root) {
     ...input2.lintMarker === void 0 ? {} : { lintMarker: input2.lintMarker },
     // Network tests: the hosts are read now and sealed with the gate, so that a later edit of config.json does not count.
     ...authorizedBy ? { authorizedBy, stagingHosts: input2.readStagingHosts?.(repo) ?? [] } : {},
-    ...input2.sandbox && sandbox ? { sandbox } : {},
+    ...decided.sandbox ? { sandbox: decided.sandbox } : { sandboxOff: { reason: decided.off, unavailable: decided.unavailable === true } },
     notes: {},
     proofs: [],
     httpCount: 0,
@@ -38034,11 +38053,15 @@ async function startGate(input2, root) {
     missingCommands,
     recentGates,
     ...gate.stagingHosts ? { stagingHosts: gate.stagingHosts } : {},
-    sandbox: sandbox ?? "off: the commands run with your rights, your files and the network"
+    sandbox: decided.sandbox ?? `off: ${decided.off}`,
+    ...decided.unavailable ? { warning: decided.off } : {}
   };
 }
 function sandboxOf(gate) {
-  return gate.sandbox ?? sandboxFor(void 0);
+  return gate.sandbox ?? (gate.sandboxOff ? void 0 : sandboxFor(void 0));
+}
+function sandboxWarning(gate) {
+  return gate.sandboxOff?.unavailable ? gate.sandboxOff.reason : void 0;
 }
 var running = /* @__PURE__ */ new Set();
 function lockRun(gitDir) {
@@ -38119,6 +38142,7 @@ ${r.stderr}`;
   });
   return {
     sandboxed: sandboxOf(gate) !== void 0,
+    ...sandboxWarning(gate) ? { warning: sandboxWarning(gate) } : {},
     step: step.id,
     exitCode: proof.exitCode,
     ok: meets(step, proof),
@@ -38555,11 +38579,17 @@ function renderStep(gate, s) {
   const detail = [numbersOf(proof), s.reason, note, argv && `command: ${JSON.stringify(argv)}`].filter(Boolean).map((t) => escapeMarkdown(t)).join(" ; ");
   return `- ${escapeMarkdown(s.id)} (${s.kind}): ${mark}${detail ? `. ${detail}` : ""}`;
 }
+function sandboxLine(gate) {
+  const box = sandboxOf(gate);
+  if (box) return `on, network ${box.network ? "on" : "off"}${box.writable.length > 0 ? `, also writable: ${box.writable.join(", ")}` : ""}.`;
+  return gate.sandboxOff?.reason ?? "off: the commands ran with your rights, your files and the network.";
+}
 function renderReport(gate, data) {
   const list = (lines) => lines.length > 0 ? lines.join("\n") : "- none";
   return `${[
     `# Gate ${escapeMarkdown(gate.workflow)}: ${data.score}/10`,
     `Final commit: ${data.sha}. Score computed by the server.${gate.authorizedBy ? ` Network tests: authorization text given at gate_start by the agent, quoting the user: "${escapeMarkdown(gate.authorizedBy)}".` : ""}`,
+    `Sandbox: ${escapeMarkdown(sandboxLine(gate))}`,
     ...data.conclusion ? [`## Conclusion
 
 ${data.conclusion}`] : [],
@@ -38957,7 +38987,7 @@ function createServer(deps = {}) {
   }
   tool(
     "gate_start",
-    "Opens a gate: workflow, repo, commands as arrays. Only these commands will run. authorizedBy (written text) is required for any network test; the staging hosts of ~/.proofbench/config.json are then read once, listed in the result and frozen for the gate. sandbox (or PROOFBENCH_SANDBOX=1): every command runs in bubblewrap, Linux only, refused here if bubblewrap is missing. Not for running anything yet, nor with a command the user has not seen in the approval prompt.",
+    "Opens a gate: workflow, repo, commands as arrays. Only these commands will run. authorizedBy (written text) is required for any network test; the staging hosts of ~/.proofbench/config.json are then read once, listed in the result and frozen for the gate. Every command runs in a bubblewrap sandbox by default where it can start (Linux): network off, only the repository writable; sandbox options (network, writable) adjust it and are refused here if no sandbox can start; sandbox: false runs the commands with the user's rights, only when the user asks for it. Where no sandbox can start, the commands run unsandboxed and the result, every run and the report say NO SANDBOX. Not for running anything yet, nor with a command the user has not seen in the approval prompt.",
     SENSITIVE,
     external_exports.strictObject({
       workflow: external_exports.enum(["security-audit", "clean-up", "build-feature", "fix-bug"]),
@@ -38972,10 +39002,10 @@ function createServer(deps = {}) {
       lintMarker: external_exports.string().min(1).optional(),
       watchIgnored: external_exports.array(external_exports.string()).optional(),
       authorizedBy: external_exports.string().optional(),
-      sandbox: external_exports.strictObject({
+      sandbox: external_exports.union([external_exports.literal(false), external_exports.strictObject({
         network: external_exports.boolean().optional().describe("true lets the commands reach the network (dependency downloads); off by default"),
         writable: external_exports.array(external_exports.string().min(1)).max(10).optional().describe("Absolute folders the commands may write besides the repository, e.g. ~/.gradle; never the home folder or a credential folder")
-      }).optional().describe("Runs every command of this gate in a bubblewrap sandbox (Linux): system read-only, credentials hidden, network off unless network is true")
+      })]).optional().describe("Default (omitted): a bubblewrap sandbox wherever one can start (Linux), system read-only, credentials hidden, network off. Options adjust it; false turns it off, only when the user asks for it")
     }),
     ({ commands, ...rest }) => startGate(
       {

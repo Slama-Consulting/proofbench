@@ -70,7 +70,7 @@ export function createServer(deps: ServerDeps = {}): McpServer {
 
   tool(
     "gate_start",
-    "Opens a gate: workflow, repo, commands as arrays. Only these commands will run. authorizedBy (written text) is required for any network test; the staging hosts of ~/.proofbench/config.json are then read once, listed in the result and frozen for the gate. sandbox (or PROOFBENCH_SANDBOX=1): every command runs in bubblewrap, Linux only, refused here if bubblewrap is missing. Not for running anything yet, nor with a command the user has not seen in the approval prompt.",
+    "Opens a gate: workflow, repo, commands as arrays. Only these commands will run. authorizedBy (written text) is required for any network test; the staging hosts of ~/.proofbench/config.json are then read once, listed in the result and frozen for the gate. Every command runs in a bubblewrap sandbox by default where it can start (Linux): network off, only the repository writable; sandbox options (network, writable) adjust it and are refused here if no sandbox can start; sandbox: false runs the commands with the user's rights, only when the user asks for it. Where no sandbox can start, the commands run unsandboxed and the result, every run and the report say NO SANDBOX. Not for running anything yet, nor with a command the user has not seen in the approval prompt.",
     SENSITIVE,
     z.strictObject({
       workflow: z.enum(["security-audit", "clean-up", "build-feature", "fix-bug"]),
@@ -86,12 +86,12 @@ export function createServer(deps: ServerDeps = {}): McpServer {
       watchIgnored: z.array(z.string()).optional(),
       authorizedBy: z.string().optional(),
       sandbox: z
-        .strictObject({
+        .union([z.literal(false), z.strictObject({
           network: z.boolean().optional().describe("true lets the commands reach the network (dependency downloads); off by default"),
           writable: z.array(z.string().min(1)).max(10).optional().describe("Absolute folders the commands may write besides the repository, e.g. ~/.gradle; never the home folder or a credential folder"),
-        })
+        })])
         .optional()
-        .describe("Runs every command of this gate in a bubblewrap sandbox (Linux): system read-only, credentials hidden, network off unless network is true"),
+        .describe("Default (omitted): a bubblewrap sandbox wherever one can start (Linux), system read-only, credentials hidden, network off. Options adjust it; false turns it off, only when the user asks for it"),
     }),
     ({ commands, ...rest }) =>
       startGate(

@@ -44,7 +44,7 @@ describe("revert_fails runs in a copy that shares nothing with the user's git fo
     const r = (await makeRepo({ commits: [{ files: FILES, message: "init" }] })).path;
     const seen = join(t, "common.txt");
     const spec = `require("fs").writeFileSync(${JSON.stringify(seen)}, require("child_process").execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { encoding: "utf8" }).trim());\n${TEST_JS}`;
-    const gateId = await start(e.s, "fix-bug", r, { commands: { test: [NODE, "test.js"], failingTest: [NODE, "spec.js"], lint: [NODE, "lint.js"], build: [NODE, "build.js"] } });
+    const gateId = await start(e.s, "fix-bug", r, { commands: { test: [NODE, "test.js"], failingTest: [NODE, "spec.js"], lint: [NODE, "lint.js"], build: [NODE, "build.js"] }, sandbox: false });
     write(r, "spec.js", spec);
     write(r, "lib.js", "module.exports = 'ok';\n");
     const fix = commit(r, "fix");

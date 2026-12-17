@@ -7,7 +7,7 @@ import { controlKind, hasLintCount, isTestPath, parseTests, parseWarnings, readJ
 import { baseName, checkCommand, commandKey, DEFAULT_TIMEOUT_MS, runCommand, storedOutput } from "./exec.js";
 import { git, readControl, restoreControl } from "./git.js";
 import { guard } from "./guard.js";
-import { assertSandboxAvailable, sandboxFor, type Sandbox, type SandboxOptions } from "./sandbox.js";
+import { decideSandbox, sandboxFor, type Sandbox, type SandboxChoice } from "./sandbox.js";
 import { maskArgv, redact } from "./secrets.js";
 
 export { parseWarnings };
@@ -52,8 +52,10 @@ export interface Gate {
   authorizedBy?: string;
   /** `stagingHosts` of `~/.proofbench/config.json`, read once at `gate_start` when network tests are authorized. */
   stagingHosts?: string[];
-  /** The `sandbox` option approved at `gate_start`, writable paths resolved. `PROOFBENCH_SANDBOX=1` turns it on without one. */
+  /** The sandbox decided at `gate_start`: the default one, or the approved options with writable paths resolved. */
   sandbox?: { network: boolean; writable: string[] };
+  /** Why the commands run without a sandbox; `unavailable` when not by choice: then every run and the report warn. */
+  sandboxOff?: { reason: string; unavailable: boolean };
   notes: Record<string, string>;
   examined?: Record<string, { file: string; sha256: string }>;
   proofs: Proof[];
@@ -297,7 +299,7 @@ export interface StartInput {
   authorizedBy?: string | undefined;
   /** Reads the user's config.json for the repository: called once, only when authorizedBy is given. */
   readStagingHosts?: ((repo: string) => string[]) | undefined;
-  sandbox?: SandboxOptions | undefined;
+  sandbox?: SandboxChoice | undefined;
 }
 
 export async function startGate(input: StartInput, root?: string) {
@@ -314,8 +316,7 @@ export async function startGate(input: StartInput, root?: string) {
     throw new Error("authorizedBy refused: expected a sentence from the user granting authorization, not a single word");
   }
   // Asked for and impossible here: refused now, before anything runs.
-  const sandbox = sandboxFor(input.sandbox);
-  if (sandbox) assertSandboxAvailable();
+  const decided = decideSandbox(input.sandbox);
   const gate: Gate = {
     id: randomUUID(),
     workflow: input.workflow,
@@ -326,7 +327,7 @@ export async function startGate(input: StartInput, root?: string) {
     ...(input.lintMarker === undefined ? {} : { lintMarker: input.lintMarker }),
     // Network tests: the hosts are read now and sealed with the gate, so that a later edit of config.json does not count.
     ...(authorizedBy ? { authorizedBy, stagingHosts: input.readStagingHosts?.(repo) ?? [] } : {}),
-    ...(input.sandbox && sandbox ? { sandbox } : {}),
+    ...(decided.sandbox ? { sandbox: decided.sandbox } : { sandboxOff: { reason: decided.off!, unavailable: decided.unavailable === true } }),
     notes: {},
     proofs: [],
     httpCount: 0,
@@ -346,13 +347,22 @@ export async function startGate(input: StartInput, root?: string) {
     missingCommands,
     recentGates,
     ...(gate.stagingHosts ? { stagingHosts: gate.stagingHosts } : {}),
-    sandbox: sandbox ?? "off: the commands run with your rights, your files and the network",
+    sandbox: decided.sandbox ?? `off: ${decided.off!}`,
+    ...(decided.unavailable ? { warning: decided.off! } : {}),
   };
 }
 
-/** The sandbox of a gate's runs: its own option, or `PROOFBENCH_SANDBOX=1` read at each run. */
+/**
+ * The sandbox of a gate's runs, as decided at `gate_start`. A gate saved before that decision existed keeps its
+ * old rule: its own option, or `PROOFBENCH_SANDBOX=1` read at each run.
+ */
 export function sandboxOf(gate: Gate): Sandbox | undefined {
-  return gate.sandbox ?? sandboxFor(undefined);
+  return gate.sandbox ?? (gate.sandboxOff ? undefined : sandboxFor(undefined));
+}
+
+/** The warning every run and the report carry when the gate runs unsandboxed because no sandbox could start. */
+export function sandboxWarning(gate: Gate): string | undefined {
+  return gate.sandboxOff?.unavailable ? gate.sandboxOff.reason : undefined;
 }
 
 /** Repositories with a run in progress in this process: the tested code cannot delete this one. */
@@ -444,6 +454,7 @@ export async function runStep(gate: Gate, stepId: string, timeoutMs: number = DE
   });
   return {
     sandboxed: sandboxOf(gate) !== undefined,
+    ...(sandboxWarning(gate) ? { warning: sandboxWarning(gate) } : {}),
     step: step.id,
     exitCode: proof.exitCode,
     ok: meets(step, proof),

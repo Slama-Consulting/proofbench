@@ -66,7 +66,7 @@
     "sandbox": {
       "type": "string",
       "title": "Sandbox for tested code (optional, Linux)",
-      "description": "1 runs every command of gate_run, revert_fails and bisect_auto in bubblewrap: system read-only, credentials hidden, network off unless a gate allows it. Requires the bubblewrap package; without it nothing runs. Leave empty to keep it off.",
+      "description": "Empty (default): every command of gate_run, revert_fails and bisect_auto runs in bubblewrap wherever it can start (system read-only, credentials hidden, network off unless a gate allows it); where it cannot, commands run unsandboxed and every result says NO SANDBOX. 1 makes it required: without it nothing runs. 0 turns it off.",
       "default": ""
     }
   }

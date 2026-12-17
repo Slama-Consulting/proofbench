@@ -37138,6 +37138,23 @@ var HIDDEN = [
   ".m2/settings.xml",
   ".android/adbkey"
 ];
+function decideSandbox(asked, candidates = BWRAP_PATHS) {
+  if (asked === false) return { off: "turned off on purpose (sandbox: false)" };
+  if (asked !== void 0 || process.env.PROOFBENCH_SANDBOX === "1") {
+    const sandbox = sandboxFor(asked || {});
+    assertSandboxAvailable(candidates);
+    return { sandbox };
+  }
+  if (process.env.PROOFBENCH_SANDBOX === "0") return { off: "turned off on purpose (PROOFBENCH_SANDBOX=0)" };
+  const why = unavailable(candidates);
+  if (why) {
+    return {
+      off: `NO SANDBOX: ${why}. The commands run with your rights, your files and the network. Install bubblewrap, or pass sandbox: false to run without it on purpose.`,
+      unavailable: true
+    };
+  }
+  return { sandbox: { network: false, writable: [] } };
+}
 function sandboxFor(asked) {
   if (process.env.PROOFBENCH_SANDBOX !== "1" && asked === void 0) return void 0;
   return { network: asked?.network === true, writable: (asked?.writable ?? []).map(checkWritable) };
@@ -37175,16 +37192,19 @@ function probe(bwrap) {
   return why;
 }
 function assertSandboxAvailable(candidates = BWRAP_PATHS) {
-  if (process.platform !== "linux") throw new Error(`Sandbox requested, but it exists only on Linux (here: ${process.platform}): refused, nothing runs.`);
+  const why = unavailable(candidates);
+  if (why) throw new Error(`Sandbox requested, but ${why}: refused, nothing runs.`);
+  return findBwrap(candidates);
+}
+function unavailable(candidates) {
+  if (process.platform !== "linux") return `the sandbox exists only on Linux (here: ${process.platform})`;
   const bwrap = findBwrap(candidates);
-  if (!bwrap) throw new Error(`Sandbox requested, but bubblewrap is not installed (${candidates.join(", ")}): refused, nothing runs. Install the bubblewrap package.`);
+  if (!bwrap) return `bubblewrap is not installed (${candidates.join(", ")}). Install the bubblewrap package`;
   const why = probe(bwrap);
   if (why) {
-    throw new Error(
-      `Sandbox requested, but ${bwrap} cannot start a sandbox here (${why}): refused, nothing runs. On Ubuntu 24.04 and later, AppArmor forbids user namespaces to programs without a profile: give bwrap a profile that allows them (the README shows it).`
-    );
+    return `${bwrap} cannot start a sandbox here (${why}). On Ubuntu 24.04 and later, AppArmor forbids user namespaces to programs without a profile: give bwrap a profile that allows them (the README shows it)`;
   }
-  return bwrap;
+  return "";
 }
 function sandboxed(file2, args, cwd, sandbox, candidates) {
   const bwrap = assertSandboxAvailable(candidates);
@@ -38682,8 +38702,9 @@ async function bisectAuto(inv, snapshot, good, bad, command, budgetMs, expectedF
   const owned = ownedSnapshot(inv, snapshot, worktreesDir);
   const cwd = owned.path;
   checkAutoInput(command, budgetMs, expectedFailure);
-  const sandbox = sandboxFor(sandboxOption);
-  if (sandbox) assertSandboxAvailable();
+  const decided = decideSandbox(sandboxOption);
+  const sandbox = decided.sandbox;
+  const warning = decided.unavailable ? decided.off : void 0;
   const storedCommand = command.map(redact);
   guard("regression-tracer", "bisect_auto_start", { investigationId: inv.id, repoId: owned.repoId, good, bad, command: storedCommand, sandbox: sandbox ?? null });
   return exclusive(cwd, async () => {
@@ -38702,7 +38723,7 @@ async function bisectAuto(inv, snapshot, good, bad, command, budgetMs, expectedF
       sandbox,
       storedCommand,
       storedExpectedFailure: expectedFailure === void 0 ? void 0 : redact(expectedFailure),
-      source: `automatic bisect${sandbox ? ` (sandbox, network ${sandbox.network ? "on" : "off"})` : ""}: ${storedCommand.join(" ")}`,
+      source: `automatic bisect${sandbox ? ` (sandbox, network ${sandbox.network ? "on" : "off"})` : warning ? " (NO SANDBOX: no sandbox could start here, the command ran with the user's rights)" : " (no sandbox, turned off on purpose)"}: ${storedCommand.join(" ")}`,
       budgetMs,
       deadline: Date.now() + budgetMs,
       outputs: /* @__PURE__ */ new Map(),
@@ -38718,7 +38739,7 @@ async function bisectAuto(inv, snapshot, good, bad, command, budgetMs, expectedF
     }
     const failure2 = await restoreWorktree(owned, origin);
     if (failure2) addNote(inv, `automatic bisect: restoring the copy failed: ${failure2}`);
-    return result;
+    return warning ? { ...result, sandboxWarning: warning } : result;
   });
 }
 async function recordAttestation(inv, a, repoId) {
@@ -41777,7 +41798,7 @@ function createServer(deps = {}) {
   );
   citingTool(
     "bisect_auto",
-    "Automatic bisect: runs the command on each commit in the copy, within the limit of budgetMs (at most 6 hours). Runs code from the repository with the user's rights and no sandbox, unless sandbox is given or PROOFBENCH_SANDBOX=1 (bubblewrap, Linux only: without it nothing runs), exactly as the array shows, without a shell unless the array names one. The copy is a separate clone: its git folder shares nothing with the user's but objects. Not for a command the user has not given and read, nor for gradlew.bat on Windows: stay assisted.",
+    "Automatic bisect: runs the command on each commit in the copy, within the limit of budgetMs (at most 6 hours). Runs code from the repository in a bubblewrap sandbox by default where one can start (Linux: network off, only the copy writable); sandbox options adjust it and require it, nothing runs if it cannot start; sandbox: false runs it with the user's rights, only when the user asks; where no sandbox can start it runs unsandboxed and the result says NO SANDBOX. It runs exactly as the array shows, without a shell unless the array names one. The copy is a separate clone: its git folder shares nothing with the user's but objects. Not for a command the user has not given and read, nor for gradlew.bat on Windows: stay assisted.",
     { ...ERASES, openWorldHint: true },
     external_exports.strictObject({
       ...inSnapshot,
@@ -41786,10 +41807,10 @@ function createServer(deps = {}) {
       command: external_exports.array(external_exports.string()).min(1),
       budgetMs: external_exports.number().positive().max(MAX_AUTO_BUDGET_MS),
       expectedFailure: external_exports.string().optional(),
-      sandbox: external_exports.strictObject({
+      sandbox: external_exports.union([external_exports.literal(false), external_exports.strictObject({
         network: external_exports.boolean().optional().describe("true lets the command reach the network (dependency downloads); off by default"),
         writable: external_exports.array(external_exports.string().min(1)).max(10).optional().describe("Absolute folders the command may write besides the copy, e.g. ~/.gradle; never the home folder or a credential folder")
-      }).optional().describe("Runs the command in a bubblewrap sandbox (Linux): system read-only, credentials hidden, network off unless network is true")
+      })]).optional().describe("Default (omitted): a bubblewrap sandbox wherever one can start (Linux), system read-only, credentials hidden, network off. Options adjust it; false turns it off, only when the user asks for it")
     }),
     (inv, { snapshotPath, good, bad, command, budgetMs, expectedFailure, sandbox }) => bisectAuto(inv, copyOf(inv, snapshotPath), good, bad, command, budgetMs, expectedFailure, worktreesDir, sandbox)
   );
