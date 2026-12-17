@@ -38004,6 +38004,8 @@ async function startGate(input2, root) {
   }
   const sandbox = sandboxFor(input2.sandbox);
   if (sandbox) assertSandboxAvailable();
+  const stagingHosts2 = authorizedBy ? input2.readStagingHosts?.(repo) ?? [] : [];
+  const networkConsent = authorizedBy ? await input2.confirmAuthorization?.(authorizedBy, repo, stagingHosts2) ?? "agent" : void 0;
   const gate = {
     id: randomUUID(),
     workflow: input2.workflow,
@@ -38012,8 +38014,7 @@ async function startGate(input2, root) {
     ...watchIgnored.length > 0 ? { watchIgnored } : {},
     commands: Object.fromEntries(Object.entries(input2.commands).map(([key, command2]) => [key, maskArgv(command2)])),
     ...input2.lintMarker === void 0 ? {} : { lintMarker: input2.lintMarker },
-    // Network tests: the hosts are read now and sealed with the gate, so that a later edit of config.json does not count.
-    ...authorizedBy ? { authorizedBy, stagingHosts: input2.readStagingHosts?.(repo) ?? [] } : {},
+    ...authorizedBy ? { authorizedBy, stagingHosts: stagingHosts2, networkConsent } : {},
     ...input2.sandbox && sandbox ? { sandbox } : {},
     notes: {},
     proofs: [],
@@ -38034,6 +38035,7 @@ async function startGate(input2, root) {
     missingCommands,
     recentGates,
     ...gate.stagingHosts ? { stagingHosts: gate.stagingHosts } : {},
+    ...gate.networkConsent ? { networkConsent: gate.networkConsent } : {},
     sandbox: sandbox ?? "off: the commands run with your rights, your files and the network"
   };
 }
@@ -38559,7 +38561,7 @@ function renderReport(gate, data) {
   const list = (lines) => lines.length > 0 ? lines.join("\n") : "- none";
   return `${[
     `# Gate ${escapeMarkdown(gate.workflow)}: ${data.score}/10`,
-    `Final commit: ${data.sha}. Score computed by the server.${gate.authorizedBy ? ` Network tests: authorization text given at gate_start by the agent, quoting the user: "${escapeMarkdown(gate.authorizedBy)}".` : ""}`,
+    `Final commit: ${data.sha}. Score computed by the server.${gate.authorizedBy ? ` Network tests: ${gate.networkConsent === "user" ? "authorization confirmed by the user at gate_start" : "authorization text given at gate_start by the agent, quoting the user, not confirmed by the user"}: "${escapeMarkdown(gate.authorizedBy)}".` : ""}`,
     ...data.conclusion ? [`## Conclusion
 
 ${data.conclusion}`] : [],
@@ -38945,6 +38947,22 @@ function createServer(deps = {}) {
   function toResult(text, isError) {
     return { content: [{ type: "text", text }], _meta: { untrusted: true }, ...isError ? { isError: true } : {} };
   }
+  async function confirmWithUser(question) {
+    if (!server.server.getClientCapabilities()?.elicitation?.form) return "agent";
+    const answer = await server.server.elicitInput({
+      mode: "form",
+      message: question,
+      requestedSchema: {
+        type: "object",
+        properties: { confirmed: { type: "boolean", title: "I confirm" } },
+        required: ["confirmed"]
+      }
+    });
+    if (answer.action !== "accept" || answer.content?.confirmed !== true) {
+      throw new Error("The user did not confirm this authorization of network tests: no gate was opened");
+    }
+    return "user";
+  }
   function tool(name, description, annotations, inputSchema, run2) {
     const handler = async (args) => {
       try {
@@ -38957,7 +38975,7 @@ function createServer(deps = {}) {
   }
   tool(
     "gate_start",
-    "Opens a gate: workflow, repo, commands as arrays. Only these commands will run. authorizedBy (written text) is required for any network test; the staging hosts of ~/.proofbench/config.json are then read once, listed in the result and frozen for the gate. sandbox (or PROOFBENCH_SANDBOX=1): every command runs in bubblewrap, Linux only, refused here if bubblewrap is missing. Not for running anything yet, nor with a command the user has not seen in the approval prompt.",
+    "Opens a gate: workflow, repo, commands as arrays. Only these commands will run. authorizedBy (written text) is required for any network test, and the server asks the user to confirm it when the client can show a form (a refusal opens no gate; otherwise the report says it was not confirmed by the user); the staging hosts of ~/.proofbench/config.json are then read once, listed in the result and frozen for the gate. sandbox (or PROOFBENCH_SANDBOX=1): every command runs in bubblewrap, Linux only, refused here if bubblewrap is missing. Not for running anything yet, nor with a command the user has not seen in the approval prompt.",
     SENSITIVE,
     external_exports.strictObject({
       workflow: external_exports.enum(["security-audit", "clean-up", "build-feature", "fix-bug"]),
@@ -38981,6 +38999,9 @@ function createServer(deps = {}) {
       {
         ...rest,
         readStagingHosts: (repo) => stagingHosts(repo, configPath),
+        confirmAuthorization: (text, repo, hosts) => confirmWithUser(
+          `Proofbench: do you authorize network tests (gate_http) on the staging hosts of ${repo}: ${hosts.join(", ") || "none listed yet"}? The agent quotes you: "${text}"`
+        ),
         commands: Object.fromEntries(Object.entries(commands).filter(([, c]) => c !== void 0))
       },
       gatesDir

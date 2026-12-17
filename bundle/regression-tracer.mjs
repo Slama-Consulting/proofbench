@@ -38359,7 +38359,7 @@ async function parentsOf(cwd, sha) {
   must(r, "git rev-list --parents");
   return r.stdout.trim().split(" ").slice(1);
 }
-async function closeAssisted(inv, owned, conclusion, state, opening) {
+async function closeAssisted(inv, owned, conclusion, state, opening, confirmation) {
   const cwd = owned.path;
   const entry = entryOf(inv, owned);
   const reusedAnswers = [...entry?.assisted?.reused ?? []];
@@ -38410,7 +38410,7 @@ async function closeAssisted(inv, owned, conclusion, state, opening) {
     },
     untrusted: false,
     subject: { sha: culprit, outcome: "culprit" },
-    ...answersConfirmation(inv, owned.repoId)
+    ...confirmation ? { confirmation } : answersConfirmation(inv, owned.repoId)
   });
   return { ...finished, culprit };
 }
@@ -38447,7 +38447,7 @@ async function bisectAnswer(inv, snapshot, answer, expectedSha, worktreesDir = d
     return nextAssistedStep(inv, owned, moved, false, persist);
   });
 }
-async function bisectConfirm(inv, snapshot, expectedCulprit, worktreesDir = defaultWorktreesDir()) {
+async function bisectConfirm(inv, snapshot, expectedCulprit, worktreesDir = defaultWorktreesDir(), confirm) {
   const owned = ownedSnapshot(inv, snapshot, worktreesDir);
   const cwd = owned.path;
   return exclusive(cwd, async () => {
@@ -38467,7 +38467,8 @@ async function bisectConfirm(inv, snapshot, expectedCulprit, worktreesDir = defa
       throw new Error(`Reused answers obsolete (${stale.map((a) => short(a.sha)).join(", ")}): bisect_abort, then redo it`);
     }
     await assertTrackedClean(cwd);
-    return closeAssisted(inv, owned, { kind: "culprit", sha: pending }, state, true);
+    const confirmation = await confirm?.(pending, assisted.reused);
+    return closeAssisted(inv, owned, { kind: "culprit", sha: pending }, state, true, confirmation);
   });
 }
 async function bisectAbort(inv, snapshot, worktreesDir = defaultWorktreesDir(), keepAnswers = false) {
@@ -41807,10 +41808,12 @@ function createServer(deps = {}) {
   );
   citingTool(
     "bisect_confirm",
-    "Writes the culprit held pending by a reuse of answers (pendingCulprit), without rebuilding anything: evidence that is only as good as the user's word, to be called only after showing them reusedAnswers. expectedCulprit: the pendingCulprit shown. Not before the user has seen reusedAnswers.",
+    "Writes the culprit held pending by a reuse of answers (pendingCulprit), without rebuilding anything: evidence that is only as good as the user's word, to be called only after showing them reusedAnswers. The server asks the user to confirm when the client can show a form (a refusal writes nothing); otherwise the culprit is marked as reported by the agent and weighs less. expectedCulprit: the pendingCulprit shown. Not before the user has seen reusedAnswers.",
     ERASES,
     external_exports.strictObject({ ...inSnapshot, expectedCulprit: id }),
-    (inv, { snapshotPath, expectedCulprit }) => bisectConfirm(inv, copyOf(inv, snapshotPath), expectedCulprit, worktreesDir)
+    (inv, { snapshotPath, expectedCulprit }) => bisectConfirm(inv, copyOf(inv, snapshotPath), expectedCulprit, worktreesDir, (culprit, reused) => confirmWithUser(
+      `Proofbench: do you confirm that commit ${culprit} is the culprit? It rests on earlier answers reused without a new test: ${reused.map((a) => `${a.sha} ${a.outcome}`).join(", ") || "none"}.`
+    ))
   );
   citingTool(
     "bisect_abort",

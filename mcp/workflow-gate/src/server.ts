@@ -57,6 +57,27 @@ export function createServer(deps: ServerDeps = {}): McpServer {
     return { content: [{ type: "text" as const, text }], _meta: { untrusted: true }, ...(isError ? { isError: true } : {}) };
   }
 
+  /**
+   * The user's word, asked by the server itself when the client can show a form: the agent cannot answer for them.
+   * Without that capability the authorization still counts, marked as given by the agent, and the report says so.
+   */
+  async function confirmWithUser(question: string): Promise<"user" | "agent"> {
+    if (!server.server.getClientCapabilities()?.elicitation?.form) return "agent";
+    const answer = await server.server.elicitInput({
+      mode: "form",
+      message: question,
+      requestedSchema: {
+        type: "object",
+        properties: { confirmed: { type: "boolean", title: "I confirm" } },
+        required: ["confirmed"],
+      },
+    });
+    if (answer.action !== "accept" || answer.content?.confirmed !== true) {
+      throw new Error("The user did not confirm this authorization of network tests: no gate was opened");
+    }
+    return "user";
+  }
+
   function tool<S extends z.ZodObject>(name: string, description: string, annotations: ToolAnnotations, inputSchema: S, run: (args: z.output<S>) => Promise<object>): void {
     const handler = async (args: z.output<S>) => {
       try {
@@ -70,7 +91,7 @@ export function createServer(deps: ServerDeps = {}): McpServer {
 
   tool(
     "gate_start",
-    "Opens a gate: workflow, repo, commands as arrays. Only these commands will run. authorizedBy (written text) is required for any network test; the staging hosts of ~/.proofbench/config.json are then read once, listed in the result and frozen for the gate. sandbox (or PROOFBENCH_SANDBOX=1): every command runs in bubblewrap, Linux only, refused here if bubblewrap is missing. Not for running anything yet, nor with a command the user has not seen in the approval prompt.",
+    "Opens a gate: workflow, repo, commands as arrays. Only these commands will run. authorizedBy (written text) is required for any network test, and the server asks the user to confirm it when the client can show a form (a refusal opens no gate; otherwise the report says it was not confirmed by the user); the staging hosts of ~/.proofbench/config.json are then read once, listed in the result and frozen for the gate. sandbox (or PROOFBENCH_SANDBOX=1): every command runs in bubblewrap, Linux only, refused here if bubblewrap is missing. Not for running anything yet, nor with a command the user has not seen in the approval prompt.",
     SENSITIVE,
     z.strictObject({
       workflow: z.enum(["security-audit", "clean-up", "build-feature", "fix-bug"]),
@@ -98,6 +119,10 @@ export function createServer(deps: ServerDeps = {}): McpServer {
         {
           ...rest,
           readStagingHosts: (repo) => stagingHosts(repo, configPath),
+          confirmAuthorization: (text, repo, hosts) =>
+            confirmWithUser(
+              `Proofbench: do you authorize network tests (gate_http) on the staging hosts of ${repo}: ${hosts.join(", ") || "none listed yet"}? The agent quotes you: "${text}"`,
+            ),
           commands: Object.fromEntries(Object.entries(commands).filter(([, c]) => c !== undefined)),
         },
         gatesDir,

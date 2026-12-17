@@ -331,10 +331,16 @@ export function createServer(deps: ServerDeps = {}): McpServer {
 
   citingTool(
     "bisect_confirm",
-    "Writes the culprit held pending by a reuse of answers (pendingCulprit), without rebuilding anything: evidence that is only as good as the user's word, to be called only after showing them reusedAnswers. expectedCulprit: the pendingCulprit shown. Not before the user has seen reusedAnswers.",
+    "Writes the culprit held pending by a reuse of answers (pendingCulprit), without rebuilding anything: evidence that is only as good as the user's word, to be called only after showing them reusedAnswers. The server asks the user to confirm when the client can show a form (a refusal writes nothing); otherwise the culprit is marked as reported by the agent and weighs less. expectedCulprit: the pendingCulprit shown. Not before the user has seen reusedAnswers.",
     ERASES,
     z.strictObject({ ...inSnapshot, expectedCulprit: id }),
-    (inv, { snapshotPath, expectedCulprit }) => bisectConfirm(inv, copyOf(inv, snapshotPath), expectedCulprit, worktreesDir),
+    (inv, { snapshotPath, expectedCulprit }) =>
+      bisectConfirm(inv, copyOf(inv, snapshotPath), expectedCulprit, worktreesDir, (culprit, reused) =>
+        confirmWithUser(
+          `Proofbench: do you confirm that commit ${culprit} is the culprit? It rests on earlier answers reused without a new test: ${
+            reused.map((a) => `${a.sha} ${a.outcome}`).join(", ") || "none"
+          }.`,
+        )),
   );
 
   citingTool(

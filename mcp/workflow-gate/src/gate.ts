@@ -50,6 +50,8 @@ export interface Gate {
   /** Source roots whose ignored files still go into the hash. */
   watchIgnored?: string[];
   authorizedBy?: string;
+  /** Who vouches for `authorizedBy`: `user` when the server asked them directly (MCP elicitation), `agent` otherwise. */
+  networkConsent?: "user" | "agent";
   /** `stagingHosts` of `~/.proofbench/config.json`, read once at `gate_start` when network tests are authorized. */
   stagingHosts?: string[];
   /** The `sandbox` option approved at `gate_start`, writable paths resolved. `PROOFBENCH_SANDBOX=1` turns it on without one. */
@@ -295,6 +297,11 @@ export interface StartInput {
   lintMarker?: string | undefined;
   watchIgnored?: string[] | undefined;
   authorizedBy?: string | undefined;
+  /**
+   * Asks the user to confirm the authorization and the hosts it covers; throws when they do not. `agent` when the
+   * client cannot ask them.
+   */
+  confirmAuthorization?: ((text: string, repo: string, hosts: string[]) => Promise<"user" | "agent">) | undefined;
   /** Reads the user's config.json for the repository: called once, only when authorizedBy is given. */
   readStagingHosts?: ((repo: string) => string[]) | undefined;
   sandbox?: SandboxOptions | undefined;
@@ -316,6 +323,10 @@ export async function startGate(input: StartInput, root?: string) {
   // Asked for and impossible here: refused now, before anything runs.
   const sandbox = sandboxFor(input.sandbox);
   if (sandbox) assertSandboxAvailable();
+  // Network tests: the hosts are read now and sealed with the gate, so that a later edit of config.json does not
+  // count; the user confirms the authorization with those hosts in front of them.
+  const stagingHosts = authorizedBy ? (input.readStagingHosts?.(repo) ?? []) : [];
+  const networkConsent = authorizedBy ? ((await input.confirmAuthorization?.(authorizedBy, repo, stagingHosts)) ?? "agent") : undefined;
   const gate: Gate = {
     id: randomUUID(),
     workflow: input.workflow,
@@ -324,8 +335,7 @@ export async function startGate(input: StartInput, root?: string) {
     ...(watchIgnored.length > 0 ? { watchIgnored } : {}),
     commands: Object.fromEntries(Object.entries(input.commands).map(([key, command]) => [key, maskArgv(command)])),
     ...(input.lintMarker === undefined ? {} : { lintMarker: input.lintMarker }),
-    // Network tests: the hosts are read now and sealed with the gate, so that a later edit of config.json does not count.
-    ...(authorizedBy ? { authorizedBy, stagingHosts: input.readStagingHosts?.(repo) ?? [] } : {}),
+    ...(authorizedBy ? { authorizedBy, stagingHosts, networkConsent } : {}),
     ...(input.sandbox && sandbox ? { sandbox } : {}),
     notes: {},
     proofs: [],
@@ -346,6 +356,7 @@ export async function startGate(input: StartInput, root?: string) {
     missingCommands,
     recentGates,
     ...(gate.stagingHosts ? { stagingHosts: gate.stagingHosts } : {}),
+    ...(gate.networkConsent ? { networkConsent: gate.networkConsent } : {}),
     sandbox: sandbox ?? "off: the commands run with your rights, your files and the network",
   };
 }

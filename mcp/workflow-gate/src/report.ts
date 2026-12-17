@@ -100,7 +100,7 @@ function renderReport(gate: Gate, data: { sha: string; score: number; missing: s
   const list = (lines: string[]) => (lines.length > 0 ? lines.join("\n") : "- none");
   return `${[
     `# Gate ${escapeMarkdown(gate.workflow)}: ${data.score}/10`,
-    `Final commit: ${data.sha}. Score computed by the server.${gate.authorizedBy ? ` Network tests: authorization text given at gate_start by the agent, quoting the user: "${escapeMarkdown(gate.authorizedBy)}".` : ""}`,
+    `Final commit: ${data.sha}. Score computed by the server.${gate.authorizedBy ? ` Network tests: ${gate.networkConsent === "user" ? "authorization confirmed by the user at gate_start" : "authorization text given at gate_start by the agent, quoting the user, not confirmed by the user"}: "${escapeMarkdown(gate.authorizedBy)}".` : ""}`,
     ...(data.conclusion ? [`## Conclusion\n\n${data.conclusion}`] : []),
     `## Steps\n\n${data.steps.map((s) => renderStep(gate, s)).join("\n")}`,
     `## What is missing\n\n${list(data.missing.map((m) => `- ${escapeMarkdown(m)}`))}`,

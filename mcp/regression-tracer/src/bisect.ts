@@ -472,6 +472,7 @@ async function closeAssisted(
   conclusion: Exclude<Conclusion, { kind: "next" }>,
   state: BisectState,
   opening: boolean,
+  confirmation?: Confirmation,
 ): Promise<BisectStep> {
   const cwd = owned.path;
   const entry = entryOf(inv, owned);
@@ -526,7 +527,7 @@ async function closeAssisted(
     },
     untrusted: false,
     subject: { sha: culprit, outcome: "culprit" },
-    ...answersConfirmation(inv, owned.repoId),
+    ...(confirmation ? { confirmation } : answersConfirmation(inv, owned.repoId)),
   });
   return { ...finished, culprit };
 }
@@ -584,6 +585,8 @@ export async function bisectConfirm(
   snapshot: Snapshot,
   expectedCulprit: string,
   worktreesDir: string = defaultWorktreesDir(),
+  /** Asks the user to confirm the culprit and the answers it is built on; throws when they do not. */
+  confirm?: (culprit: string, reused: readonly ReusedAnswer[]) => Promise<Confirmation>,
 ): Promise<BisectStep> {
   const owned = ownedSnapshot(inv, snapshot, worktreesDir);
   const cwd = owned.path;
@@ -604,7 +607,9 @@ export async function bisectConfirm(
       throw new Error(`Reused answers obsolete (${stale.map((a) => short(a.sha)).join(", ")}): bisect_abort, then redo it`);
     }
     await assertTrackedClean(cwd);
-    return closeAssisted(inv, owned, { kind: "culprit", sha: pending }, state, true);
+    // Asked last, once nothing else can refuse: what the user confirms is what gets written.
+    const confirmation = await confirm?.(pending, assisted.reused);
+    return closeAssisted(inv, owned, { kind: "culprit", sha: pending }, state, true, confirmation);
   });
 }
 
