@@ -38956,7 +38956,7 @@ var command = external_exports.array(external_exports.string().min(1)).min(1);
 var timeoutMs = external_exports.number().int().positive().max(6 * 36e5).optional();
 function createServer(deps = {}) {
   const { gatesDir, worktreesDir, configPath } = deps;
-  const server = new McpServer({ name: "workflow-gate", version: "0.7.2" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "workflow-gate", version: "0.8.0" }, { instructions: INSTRUCTIONS });
   const queues = /* @__PURE__ */ new Map();
   const limiter = createLimiter();
   function onGate(id, work) {

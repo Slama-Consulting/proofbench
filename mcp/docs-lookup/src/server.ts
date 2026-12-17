@@ -52,7 +52,7 @@ const ecosystem = z.enum(ECOSYSTEMS);
 
 export function createServer(deps: ServerDeps = {}): McpServer {
   const token = deps.githubToken ?? (process.env.GITHUB_TOKEN?.trim() || undefined);
-  const server = new McpServer({ name: "docs-lookup", version: "0.7.2" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "docs-lookup", version: "0.8.0" }, { instructions: INSTRUCTIONS });
   const limiter = new RateLimiter(deps.minIntervalMs ?? 100);
   const cache = new DiskCache({
     ...(deps.cacheDir ? { dir: deps.cacheDir } : {}),

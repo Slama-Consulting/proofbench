@@ -41669,7 +41669,7 @@ function evidenceSince(inv, before) {
 function createServer(deps = {}) {
   const { root, worktreesDir, ...linkDeps } = deps;
   const { configPath } = deps;
-  const server = new McpServer({ name: "regression-tracer", version: "0.7.2" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "regression-tracer", version: "0.8.0" }, { instructions: INSTRUCTIONS });
   const queues = /* @__PURE__ */ new Map();
   const copyOf = (inv, path) => snapshotOf(inv, path, worktreesDir);
   function queued(investigation, work) {
