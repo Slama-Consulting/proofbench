@@ -49,6 +49,29 @@ describe("validateCliRequest", () => {
     expect(() => validateCliRequest({ tool: "git", args })).toThrow();
   });
 
+  // Docker stops reading its own options at the image or container name: a `--help` after it goes to the container,
+  // so `docker run redis --help` would pull an image and start it. Only command words may come before the flag.
+  it.each([
+    [["run", "redis", "--help"]],
+    [["run", "ubuntu", "bash", "--help"]],
+    [["exec", "web", "sh", "--help"]],
+    [["create", "alpine", "--help"]],
+    [["container", "run", "node", "--help"]],
+    [["start", "web", "--help"]],
+    [["compose", "run", "app", "--help"]],
+    [["help", "run", "redis"]],
+  ])("refuses docker arguments that would reach an image or a container %j", (args) => {
+    expect(() => validateCliRequest({ tool: "docker", args })).toThrow();
+  });
+
+  it("still allows docker help for commands and management sub-commands", () => {
+    expect(validateCliRequest({ tool: "docker", args: ["--help"] }).argv).toEqual(["--help"]);
+    expect(validateCliRequest({ tool: "docker", args: ["run", "--help"] }).argv).toEqual(["run", "--help"]);
+    expect(validateCliRequest({ tool: "docker", args: ["image", "ls", "--help"] }).argv).toEqual(["image", "ls", "--help"]);
+    expect(validateCliRequest({ tool: "docker", args: ["compose", "up", "--help"] }).argv).toEqual(["compose", "up", "--help"]);
+    expect(validateCliRequest({ tool: "docker", args: ["help", "run"] }).argv).toEqual(["help", "run"]);
+  });
+
   it("never lets an interpreter run a file, and restricts adb to non-shell sub-commands", () => {
     for (const tool of ["node", "java", "python3"]) {
       expect(() => validateCliRequest({ tool, args: ["script", "--help"] })).toThrow(/single flag/);
