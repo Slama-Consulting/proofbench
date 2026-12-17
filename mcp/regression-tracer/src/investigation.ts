@@ -59,7 +59,14 @@ export interface Evidence {
   subject?: EvidenceSubject;
   /** Culprit of a bisect replaced by a more recent bisect: it no longer proves anything. */
   superseded?: boolean;
+  /**
+   * Who vouches for an attestation: `user` when the server asked the user directly (MCP elicitation) and they
+   * confirmed, `agent` when only the agent reported it. Absent on evidence recorded before this field existed.
+   */
+  confirmation?: Confirmation;
 }
+
+export type Confirmation = "user" | "agent";
 
 export interface RepoRef {
   repoId: string;

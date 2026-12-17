@@ -1037,3 +1037,20 @@ describe("scoreVerdict", () => {
     ]);
   });
 });
+
+describe("attestation reported by the agent, not confirmed by the user", () => {
+  const withConfirmation = (confirmation: "user" | "agent") => {
+    const inv = makeInv([on("attestation", "bad"), GOOD]);
+    Object.assign(inv.evidence[0]!, { confirmation });
+    return inv;
+  };
+
+  it("weighs_less_than_one_the_user_confirmed", () => {
+    const confirmed = scoreVerdict(withConfirmation("user"), provenVerdict()).cause;
+    const reported = scoreVerdict(withConfirmation("agent"), provenVerdict()).cause;
+    expect(confirmed.value).toBe(90);
+    expect(reported.value).toBe(70);
+    expect(reported.breakdown[0]!.label).toContain("not confirmed by the user");
+    expect(sumOf(reported)).toBe(70);
+  });
+});
